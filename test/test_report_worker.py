@@ -1,10 +1,14 @@
+import hashlib
+import io
 import json
 from pathlib import Path
 import sqlite3
 import sys
 import tempfile
+import time
 import unittest
 from contextlib import contextmanager
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -45,6 +49,33 @@ def finding(**kwargs):
 
 
 class ReportTests(unittest.TestCase):
+    def test_model_client_constrains_report_collections_and_rejects_token_limit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            model = Path(directory) / "model.gguf"
+            model.write_bytes(b"fixture")
+            model.with_name("SHA256SUMS").write_text(hashlib.sha256(b"fixture").hexdigest())
+            health = io.BytesIO()
+            health.status = 200
+            reply = io.BytesIO(b'{"stop_type":"limit","content":"{}"}')
+            with (
+                patch.object(worker, "MODEL", model),
+                patch.object(worker.subprocess, "run", return_value=SimpleNamespace(
+                    stdout=worker.RUNTIME_REVISION, stderr=""
+                )),
+                patch.object(worker.subprocess, "Popen") as launch,
+                patch.object(worker.urllib.request, "urlopen", side_effect=[health, reply]) as request,
+            ):
+                launch.return_value.poll.return_value = None
+                with (
+                    worker.model_client(time.monotonic() + 10) as generate,
+                    self.assertRaisesRegex(ValueError, "truncated"),
+                ):
+                    generate(worker.INSTRUCTION, {})
+            body = json.loads(request.call_args.args[0].data)
+            collections = body["json_schema"]["properties"]
+            self.assertEqual(set(collections), {"summary", "findings", "risks", "changes"})
+            self.assertTrue(all(rule["type"] == "array" for rule in collections.values()))
+
     def test_score_calibration_examples_and_gate(self):
         f = finding()
         self.assertIsNone(worker.score([f], complete=True))
@@ -409,7 +440,15 @@ class ReportTests(unittest.TestCase):
                 (index_url, accession),
             )
             db.commit()
-            index = b'<table><tr><td>1</td><td>x</td><td><a href="primary.htm">filing</a></td><td>10-K</td></tr></table>'
+            path = worker.urlsplit(primary_url).path
+            index = (
+                f'<table><tr><td>1</td><td>x</td><td>'
+                f'<a href="/ix?doc={path}">filing</a>'
+                f'<a href="/ixviewer/doc/action?doc={path}">alternate viewer</a>'
+                f'<a href="/ix?doc={path}&amp;doc=">ambiguous</a>'
+                f'<a href="/ix?doc=/Archives/edgar/data/1/000000000126000002/other.htm">different accession</a>'
+                '</td><td>10-K</td></tr></table>'
+            ).encode()
             primary_text = "Primary filing document with original financial evidence. " * 3
             with (
                 patch.object(worker.legacy, "SOURCE_DIR", source_dir),

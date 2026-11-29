@@ -204,7 +204,7 @@ function germanTypeMatches(filing, formType) {
   if (formType === 'any') return true;
   const text = normalize(filing.title).replace(/[\u00ad\u2011]/g, '');
   const annual = /jahresabschluss|konzernabschluss|jahresfinanzbericht|annual report|annual financial|gesch[aä]ftsbericht|bilanz/i.test(text);
-  const interim = /zwischenbericht|halbjahres|quartalsbericht|quartalsmitteilung|interim report|quarterly report/i.test(text);
+  const interim = /zwischenbericht|zwischenmitteilung|halbjahres|quartals(?:finanz)?bericht|quartalsmitteilung|interim report|quarterly report|half[- ]year report/i.test(text);
   if (formType === 'annual') return annual && !interim;
   if (formType === 'interim') return interim;
   return !annual && !interim;

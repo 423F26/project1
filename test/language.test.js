@@ -137,7 +137,7 @@ test("restores keyboard focus after numbered feed pagination", async (t) => {
   w.fetch = async () => ({
     ok: true,
     json: async () => ({
-      html: '<p class="feed-empty">No filings.</p>',
+      html: '<p class="feed-empty" data-de="Keine Berichte.">No filings.</p>',
       totalPages: 3,
       totalCounts: { sec: 30, other: 0 },
     }),
@@ -147,4 +147,26 @@ test("restores keyboard focus after numbered feed pagination", async (t) => {
   button.click();
   await new Promise((resolve) => w.setTimeout(resolve, 0));
   assert.equal(w.document.activeElement.dataset.page, "1");
+
+  const last = w.document.querySelector('#next-page');
+  last.focus();
+  last.click();
+  await new Promise((resolve) => w.setTimeout(resolve, 0));
+  assert.equal(w.document.activeElement.dataset.page, "2");
+
+  const previousNumber = w.document.querySelector('.page-number[data-page="1"]');
+  const language = w.document.getElementById("language-select");
+  previousNumber.focus();
+  previousNumber.click();
+  language.focus();
+  await new Promise((resolve) => w.setTimeout(resolve, 0));
+  assert.equal(w.document.activeElement, language);
+
+  language.value = 'de';
+  language.dispatchEvent(new w.Event('change'));
+  const germanPage = w.document.querySelector('.page-number[data-page="2"]');
+  assert.equal(germanPage.getAttribute('aria-label'), 'Seite 3');
+  germanPage.click();
+  await new Promise((resolve) => w.setTimeout(resolve, 0));
+  assert.equal(w.document.querySelector('.feed-empty').textContent, 'Keine Berichte.');
 });

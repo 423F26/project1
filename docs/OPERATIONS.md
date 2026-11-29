@@ -80,13 +80,12 @@ Outbound HTTPS to the fixed feeds, SEC data endpoints, and Unternehmensregister 
 
 ## Backups and restoration
 
-Reports, original documents, anchors, queues, and feed history live in the `analysis_data` and `rss_data` volumes. Wait for active jobs to finish, stop both services, and write backups outside the repository to a private, off-host directory. Do not use `docker compose down -v`.
+Reports, original documents, anchors, queues, and feed history live in the `analysis_data` and `rss_data` volumes. Wait for active jobs to finish, stop both services, and write each backup to a new directory under a private, off-host location. Do not use `docker compose down -v`.
 
 ```sh
 set -eu
 umask 077
-export BACKUP_DIR=/path/to/private/off-host/zwicky-backup
-mkdir -p "$BACKUP_DIR"
+BACKUP_DIR=$(mktemp -d /path/to/private/off-host/zwicky-backup.XXXXXX)
 docker compose stop plaintext analysis-worker
 trap 'docker compose up -d plaintext analysis-worker || true' EXIT
 ANALYSIS_VOLUME=$(docker inspect "$(docker compose ps -aq analysis-worker)" --format '{{range .Mounts}}{{if eq .Destination "/analysis"}}{{.Name}}{{end}}{{end}}')
@@ -95,25 +94,31 @@ test -n "$ANALYSIS_VOLUME"
 test -n "$RSS_VOLUME"
 docker run --rm -v "$ANALYSIS_VOLUME:/data:ro" --entrypoint tar project1-app -czf - -C /data . > "$BACKUP_DIR/analysis-data.tar.gz"
 docker run --rm -v "$RSS_VOLUME:/data:ro" --entrypoint tar project1-app -czf - -C /data . > "$BACKUP_DIR/rss-data.tar.gz"
-sha256sum "$BACKUP_DIR"/*.tar.gz > "$BACKUP_DIR/SHA256SUMS"
+(cd "$BACKUP_DIR" && sha256sum analysis-data.tar.gz rss-data.tar.gz > SHA256SUMS)
 docker compose up -d plaintext analysis-worker
 trap - EXIT
+echo "$BACKUP_DIR"
 ```
 
-For recovery, verify the checksums, stop the existing services, and restore into **new** volumes so the original data remains available for rollback. Use a new Compose project name consistently:
+For recovery, set `BACKUP_DIR` to the selected backup directory. Run from the Compose directory, verify the checksums, and restore into **new** volumes so the original data remains available for rollback:
 
 ```sh
 set -eu
-sha256sum -c "$BACKUP_DIR/SHA256SUMS"
+(cd "$BACKUP_DIR" && sha256sum -c SHA256SUMS)
+RECOVERY_PROJECT="zwicky-recovery-$(date -u +%Y%m%d%H%M%S)"
+ANALYSIS_VOLUME="${RECOVERY_PROJECT}_analysis_data"
+RSS_VOLUME="${RECOVERY_PROJECT}_rss_data"
+EXISTING_VOLUMES=$(docker volume ls --filter "name=$RECOVERY_PROJECT" --format '{{.Name}}')
+test -z "$EXISTING_VOLUMES"
+docker compose -p "$RECOVERY_PROJECT" create --no-build
+docker run --rm -i --user 0:0 -v "$ANALYSIS_VOLUME:/data" --entrypoint tar project1-app -xzpf - -C /data < "$BACKUP_DIR/analysis-data.tar.gz"
+docker run --rm -i --user 0:0 -v "$RSS_VOLUME:/data" --entrypoint tar project1-app -xzpf - -C /data < "$BACKUP_DIR/rss-data.tar.gz"
 docker compose stop plaintext analysis-worker
-docker volume create zwicky-recovery_analysis_data
-docker volume create zwicky-recovery_rss_data
-docker run --rm -i -v zwicky-recovery_analysis_data:/data --entrypoint tar project1-app -xzpf -o - -C /data < "$BACKUP_DIR/analysis-data.tar.gz"
-docker run --rm -i -v zwicky-recovery_rss_data:/data --entrypoint tar project1-app -xzpf -o - -C /data < "$BACKUP_DIR/rss-data.tar.gz"
-docker compose -p zwicky-recovery up -d --no-build
+docker compose -p "$RECOVERY_PROJECT" up -d --no-build
+echo "$RECOVERY_PROJECT"
 ```
 
-Keep using `-p zwicky-recovery` for subsequent Compose operations or Compose will create empty replacement volumes. Verify saved report, sentiment, and document links after startup before retiring the previous project. This procedure has not yet been exercised against the deployment host.
+Keep using `-p "$RECOVERY_PROJECT"` for subsequent Compose operations. Verify saved report, sentiment, and document links after startup before retiring the previous project. This procedure has not yet been exercised against the deployment host.
 
 ## Demonstration runbook
 
@@ -123,7 +128,7 @@ Keep using `-p zwicky-recovery` for subsequent Compose operations or Compose wil
 2. Open each recorded company page and choose the saved report entry. Do not press **Run report**; the reports must already be processed.
 3. Present the English original, then the German original; switch the report language between English and Deutsch without starting a job.
 4. Open at least one source quotation in each report and verify the evidence viewer shows the original-language document and linked passage.
-5. If the app is unavailable, use the verified backup restoration procedure above. Do not retrieve or reanalyze source documents during the presentation.
+5. If the app is unavailable, use a backup whose restoration has already been verified. Do not retrieve or reanalyze source documents during the presentation.
 
 Reports remain partial, table interpretation is unvalidated, and numeric bias scores are withheld. If any saved report or evidence link is unavailable, stop the demonstration rather than presenting an unverified analysis.
 
@@ -163,7 +168,7 @@ The benchmark writes a real report, refreshes the company assessment, and uses n
 
 1. Build the worker and collect/cache the selected filing metadata using normal search. Obtain filing IDs from the company JSON endpoint.
 2. Prepare a disposable copy of the `analysis_data` volume and run the worker with that copy mounted at `/analysis`.
-3. Run one primary filing per document, or add `--prior PRIOR_ID` to preserve pair benchmarking:
+3. Run one primary filing per document, using a new output filename each time, or add `--prior PRIOR_ID` to benchmark a pair:
 
    ```sh
    python src/benchmark_reports.py --disposable --primary PRIMARY_ID --output /analysis/benchmark-en.json
@@ -172,6 +177,6 @@ The benchmark writes a real report, refreshes the company assessment, and uses n
 
 4. Inspect elapsed time, child peak memory, coverage/rejections, status, stored evidence, and both languages. Target: at most 3600 seconds of active processing within 8 GiB / 4 CPU. Queue waiting is excluded. A partial report alone is not a quality pass.
 
-Implementation-environment validation on November 29, 2026: automated Node/Python checks passed. `docker compose config` and image builds could not run because Docker is not installed. Real English/German model benchmarks were not run: the environment has no Docker engine or model weights. **Memory, throughput, model quality, and deployment remain unverified.** Do not read fixture tests as completion of these checks.
+Implementation-environment validation on November 29, 2026: automated Node/Python checks passed. Docker was unavailable, and the local memory limit prevented a run with the configured report runtime. **English/German report benchmarks, model quality, and deployment remain unverified.** Do not read fixture tests as completion of these checks.
 
 The project version remains **0.2.1** pending release. Keep package manifests and collector User-Agent synchronized when releasing. Human maintainers own the [Agile records](https://github.com/423F26/project1/tree/main/docs/agile); agents leave them untouched.

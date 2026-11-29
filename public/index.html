@@ -196,7 +196,7 @@
     <div id="search-results"></div>
   </section>
   <section class="feed" aria-label="Recent filings" data-de-aria-label="Aktuelle Berichte">
-    <h2 class="feed-heading" data-de="Aktuelle Berichte">Recent Filings</h2>
+    <h2 class="feed-heading" tabindex="-1" data-de="Aktuelle Berichte">Recent Filings</h2>
     <form class="filter-controls" aria-label="Filing source filters" data-de-aria-label="Quellenfilter"><label><span data-de="Quelle">Filing source</span><select name="source"><option value="" data-de="Alle Quellen">All sources</option><option>SEC</option><option>BaFin</option><option>ECB</option></select></label><button type="submit"><span data-de="Filter anwenden">Apply filters</span></button><button type="reset"><span data-de="Zurücksetzen">Clear</span></button></form>
     <div id="recent-filings"><!-- FEED_ITEMS --></div>
   </section></main>
@@ -295,6 +295,7 @@
     languageSelect.addEventListener('change', () => {
       language = languageSelect.value === 'de' ? 'de' : 'en';
       showLanguage(language);
+      drawPagination();
       try { localStorage.setItem(languageKey, language); } catch (_) { /* Keep the current-visit choice. */ }
     });
     const feed = document.querySelector('.feed');
@@ -737,8 +738,8 @@
       const query = new URLSearchParams(new FormData(companySearchForm));
       try {
         const response = await fetch(`/api/company-filings?${query}`, { headers: { accept: 'application/json' } });
+        if (!response.ok) throw new Error('Company search failed');
         const result = await response.json();
-        if (!response.ok) throw new Error(searchCopy[language].error);
         lastSearchResult = result;
         const ids = result.market === 'US' ? result.companies.map(c => c.companyId).filter(Boolean) : [...new Set(result.filings.map(f => f.companyId).filter(Boolean))];
         if (ids.length === 1) { location.href = `/companies/${ids[0]}?lang=${language}`; return; }
@@ -762,7 +763,12 @@
       parsed.innerHTML = markup;
       recentFilings.querySelectorAll('.feed-item, .feed-empty').forEach(item => item.remove());
       for (const incoming of parsed.querySelectorAll('.feed-item, .feed-empty')) {
-        incoming.querySelectorAll('[data-de]').forEach(item => { item.dataset.en = item.textContent; });
+        const translated = incoming.querySelectorAll('[data-de]');
+        for (const item of [incoming, ...translated]) {
+          if (!item.hasAttribute('data-de')) continue;
+          item.dataset.en = item.textContent;
+          if (language === 'de') item.textContent = item.dataset.de;
+        }
         recentFilings.insertBefore(incoming, status);
       }
     }
@@ -801,7 +807,7 @@
     async function loadPage(targetIndex) {
       if (loading) return;
       loading = true;
-      const pageNumberFocused = pagination.contains(document.activeElement) && document.activeElement.matches('.page-number');
+      const focused = pagination.contains(document.activeElement) ? document.activeElement : null;
       status.textContent = language === 'de' ? 'Berichte werden geladen…' : 'Loading filings…';
       const cursor = cursorForPage(targetIndex);
       const query = filters(); query.set('secOffset', String(cursor.secOffset)); query.set('otherOffset', String(cursor.otherOffset));
@@ -809,13 +815,18 @@
         const response = await fetch(`/api/filings?${query}`, { headers: { accept: 'application/json' } });
         if (!response.ok) throw new Error('Unable to load filings.');
         const page = await response.json();
+        const stillFocused = focused && focused === document.activeElement;
         mergeFeed(page.html);
         pageInfo = { totalPages: page.totalPages || 1, totalCounts: page.totalCounts || { sec: 0, other: 0 } };
         pageIndex = targetIndex;
         drawPagination();
-        if (pageNumberFocused) pagination.querySelector(`[data-page="${pageIndex}"]`)?.focus();
+        const heading = feed.querySelector('.feed-heading');
+        if (stillFocused && (!focused.isConnected || focused.disabled || focused.hidden || pagination.hidden)) {
+          const current = pagination.hidden ? null : pagination.querySelector('[aria-current="page"]');
+          (current ?? heading).focus({ preventScroll: true });
+        }
         status.textContent = '';
-        if (targetIndex > 0) feed.querySelector('.feed-heading').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
+        if (targetIndex > 0 && (!focused || stillFocused)) heading.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
       } catch (_) { status.textContent = language === 'de' ? 'Berichte konnten nicht geladen werden. Bitte erneut versuchen.' : 'Could not load filings. Please try again.'; }
       finally { loading = false; }
     }

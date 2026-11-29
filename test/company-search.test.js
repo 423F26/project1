@@ -48,6 +48,9 @@ test('German filing categories use the title instead of generic publisher metada
   assert.equal(germanTypeMatches(interim, 'interim'), true);
   assert.equal(germanTypeMatches(quarterly, 'annual'), false);
   assert.equal(germanTypeMatches(quarterly, 'interim'), true);
+  for (const title of ['Quartalsfinanzbericht', 'Hinweis auf Zwischenmitteilung der Geschäftsführung']) {
+    assert.equal(germanTypeMatches({ information, title }, 'interim'), true);
+  }
   assert.equal(germanTypeMatches(notice, 'annual'), false);
   assert.equal(germanTypeMatches(notice, 'other'), true);
 });

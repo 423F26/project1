@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 import hashlib
+from html import unescape
 import io
 import json
 import math
@@ -11,6 +12,7 @@ import re
 import subprocess
 import time
 import urllib.request
+from urllib.parse import parse_qs, urljoin, urlsplit
 from contextlib import contextmanager
 from decimal import Decimal
 from fractions import Fraction
@@ -33,6 +35,15 @@ CATEGORIES = {
     "financial relationships",
 }
 RISK_CATEGORIES = {"liquidity", "leverage", "cash_flow", "market_exposure"}
+REPORT_COLLECTIONS = ("summary", "findings", "risks", "changes")
+REPORT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        key: {"type": "array", "items": {"type": "object"}, "maxItems": 100}
+        for key in REPORT_COLLECTIONS
+    },
+    "additionalProperties": False,
+}
 
 
 def now():
@@ -139,7 +150,7 @@ def cited_number(value, evidence, *, unit=None):
 
 
 def validate_output(raw, anchors, *, primary_id=None, prior_id=None):
-    out = {"summary": [], "findings": [], "risks": [], "changes": []}
+    out = {key: [] for key in REPORT_COLLECTIONS}
     rejected = 0
     if not isinstance(raw, dict):
         raise ValueError("Model response must be an object")
@@ -384,7 +395,9 @@ def model_client(deadline):
                     "n_predict": 1800,
                     "temperature": 0,
                     "seed": 0,
-                    "json_schema": {"type": "object"},
+                    "json_schema": (
+                        REPORT_SCHEMA if instruction == INSTRUCTION else {"type": "object"}
+                    ),
                     "cache_prompt": True,
                 }
             ).encode()
@@ -396,7 +409,7 @@ def model_client(deadline):
             if len(raw) > 1024 * 1024:
                 raise ValueError("Local model response exceeds limit")
             envelope = json.loads(raw)
-            if envelope.get("truncated") or envelope.get("stopped_limit"):
+            if envelope.get("truncated") or envelope.get("stop_type") == "limit":
                 raise ValueError("Local model output was truncated")
             return json.loads(envelope["content"])
 
@@ -519,18 +532,31 @@ def retrieve(db, filing):
                 cells = re.findall(r"<td\b[^>]*>(.*?)</td>", row, re.I | re.S)
                 if (
                     len(cells) < 4
-                    or normalize(re.sub("<[^>]+>", "", cells[3])) != filing["form_type"]
+                    or normalize(unescape(re.sub("<[^>]+>", "", cells[3])))
+                    != filing["form_type"]
                 ):
                     continue
-                link = re.search(r"href=[\"\']([^\"\']+)[\"\']", cells[2], re.I)
-                if link:
-                    target = __import__("urllib.parse", fromlist=["urljoin"]).urljoin(
-                        filing["url"], link[1]
-                    )
-                    check = {**job, "filing_url": target}
+                links = legacy.DocumentLinks()
+                links.feed(cells[2])
+                for link in links.links:
                     try:
+                        target = urljoin(filing["url"], link)
+                        parsed = urlsplit(target)
+                        if (
+                            parsed.scheme == "https"
+                            and parsed.netloc == "www.sec.gov"
+                            and parsed.path in ("/ix", "/ixviewer/doc/action")
+                            and not parsed.fragment
+                        ):
+                            documents = parse_qs(
+                                parsed.query, keep_blank_values=True
+                            ).get("doc", [])
+                            if len(documents) != 1 or not documents[0].startswith("/Archives/"):
+                                continue
+                            target = urljoin(target, documents[0])
+                        check = {**job, "filing_url": target}
                         legacy.safe_url(check)
-                    except legacy.Unavailable:
+                    except (ValueError, legacy.Unavailable):
                         continue
                     if not target.endswith("-index.htm"):
                         candidates.append(target)

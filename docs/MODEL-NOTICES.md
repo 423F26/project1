@@ -4,7 +4,7 @@
 
 Model: [`ProsusAI/finbert`](https://huggingface.co/ProsusAI/finbert), by Prosus AI; see the FinBERT paper, [*FinBERT: Financial Sentiment Analysis with Pre-trained Language Models*](https://arxiv.org/abs/1908.10063).
 
-The worker pins revision `0bc2ac10dda6929bcb1f77ccc43c7ec5c424f031`. The model card identifies the weights as **CC BY-NC-SA 4.0**. Use is limited to non-commercial purposes; adaptations must follow the same license. The project uses the unmodified checkpoint for positive/negative/neutral sentiment classification. This notice and the license terms are included in the worker image at `/app/MODEL-NOTICES.md`.
+The worker pins revision `0bc2ac10dda6929bcb1f77ccc43c7ec5c424f031`. The model card identifies the weights as **CC BY-NC-SA 4.0**. Use is limited to non-commercial purposes; adaptations must follow the same license. The project uses the unmodified checkpoint for positive/negative/neutral sentiment classification. This notice is included in the worker image at `/app/docs/MODEL-NOTICES.md`.
 
 License: [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 

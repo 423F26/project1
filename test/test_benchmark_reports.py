@@ -28,7 +28,7 @@ class BenchmarkTests(unittest.TestCase):
             db.commit()
             db.close()
 
-    def run_benchmark(self, *, prior=None, exit_code=0):
+    def run_benchmark(self, *, prior=None, exit_code=0, start_error=None):
         argv = [
             "benchmark_reports.py",
             "--primary",
@@ -47,11 +47,13 @@ class BenchmarkTests(unittest.TestCase):
                 return exit_code
 
         def start_worker(*_args, **_kwargs):
+            if start_error:
+                raise start_error
             db = benchmark.legacy.open_db()
             run = db.execute("SELECT * FROM report_runs").fetchone()
             db.execute(
-                "UPDATE report_runs SET status='partial',payload=? WHERE id=?",
-                (json.dumps({"coverage": {"reviewed": 1}}), run["id"]),
+                "UPDATE report_runs SET status=?,payload=? WHERE id=?",
+                ("running" if exit_code else "partial", json.dumps({"coverage": {"reviewed": 1}}), run["id"]),
             )
             db.commit()
             db.close()
@@ -111,6 +113,20 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(run[0], "partial")
         self.assertIn("process failed", run[1])
         self.assertEqual(json.loads(run[2])["coverage"]["reviewed"], 1)
+
+    def test_benchmark_cannot_overwrite_its_database(self):
+        self.output = self.db_path
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.run_benchmark()
+        db = sqlite3.connect(self.db_path)
+        self.addCleanup(db.close)
+        self.assertEqual(db.execute("SELECT count(*) FROM report_runs").fetchone(), (0,))
+
+    def test_worker_launch_failure_does_not_leave_queued_run(self):
+        self.assertEqual(self.run_benchmark(start_error=OSError("exec failed")), 1)
+        result = json.loads(self.output.read_text())
+        self.assertEqual(result["status"], "unavailable")
+        self.assertIn("exec failed", result["error"])
 
     def test_benchmark_requires_disposable_acknowledgment(self):
         argv = [
