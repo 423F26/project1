@@ -2,9 +2,9 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import resource
-import os
 import signal
 import subprocess
 import sys
@@ -14,34 +14,55 @@ import analysis_worker as legacy
 
 
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(
+        description="Run a local report benchmark; use a disposable analysis database."
+    )
     parser.add_argument("--primary", required=True, help="Cached filing ID")
     parser.add_argument(
-        "--prior", required=True, help="Cached comparable prior filing ID"
+        "--prior", help="Optional cached comparable prior filing ID"
     )
     parser.add_argument(
         "--output", required=True, help="JSON result path, outside the source tree"
     )
+    parser.add_argument(
+        "--disposable",
+        action="store_true",
+        help="confirm ANALYSIS_DB_PATH and its artifact directory are disposable copies",
+    )
     args = parser.parse_args()
+    if not args.disposable:
+        parser.error("Benchmark only against disposable database and artifact copies.")
+    output_path = Path(args.output).resolve()
+    if output_path.is_relative_to(Path(__file__).resolve().parents[1]):
+        parser.error("Write benchmark output outside the source tree.")
     db = legacy.open_db()
     filings = [
         db.execute("SELECT * FROM company_filings WHERE id=?", (fid,)).fetchone()
         for fid in (args.primary, args.prior)
+        if fid
     ]
-    if (
-        any(f is None for f in filings)
-        or filings[0]["company_id"] != filings[1]["company_id"]
+    if not filings or any(f is None for f in filings):
+        db.close()
+        parser.error("Choose a cached primary filing.")
+    if args.prior and (
+        filings[0]["company_id"] != filings[1]["company_id"]
         or not filings[0]["form_type"]
         or filings[0]["form_type"] != filings[1]["form_type"]
+        or not filings[0]["report_date"]
         or not filings[1]["report_date"]
         or filings[1]["report_date"] >= filings[0]["report_date"]
+        or not filings[0]["filed_at"]
+        or not filings[1]["filed_at"]
+        or filings[1]["filed_at"] >= filings[0]["filed_at"]
     ):
-        parser.error("Choose a cached, comparable current/prior pair for one company.")
+        db.close()
+        parser.error("Choose an earlier cached comparable filing for one company.")
     if db.execute(
         "SELECT 1 FROM report_runs WHERE status IN ('queued','running')"
     ).fetchone():
+        db.close()
         parser.error(
-            "Stop the scheduler and finish other queued reports before benchmarking."
+            "Finish queued reports and stop the scheduler before benchmarking."
         )
     rid = str(uuid.uuid4())
     db.execute(
@@ -51,11 +72,12 @@ def main():
             filings[0]["company_id"],
             args.primary,
             args.prior,
-            json.dumps([args.primary, args.prior]),
+            json.dumps([f["id"] for f in filings]),
             time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         ),
     )
     db.commit()
+    db.close()
     started = time.monotonic()
     process = subprocess.Popen(
         [sys.executable, str(Path(__file__).with_name("report_worker.py"))],
@@ -76,6 +98,7 @@ def main():
             os.killpg(process.pid, signal.SIGKILL)
             process.wait()
     if code != 0:
+        db = legacy.open_db()
         previous = db.execute(
             "SELECT payload FROM report_runs WHERE id=?", (rid,)
         ).fetchone()
@@ -90,9 +113,12 @@ def main():
             ),
         )
         db.commit()
+        db.close()
+    db = legacy.open_db()
     row = db.execute(
         "SELECT status,error,payload FROM report_runs WHERE id=?", (rid,)
     ).fetchone()
+    db.close()
     result = {
         "reportId": rid,
         "elapsedSeconds": round(time.monotonic() - started, 2),
@@ -106,7 +132,7 @@ def main():
         "qualityApproved": False,
         "note": "Memory is an observed child-process peak, not a hard limit. Run in the Compose 8 GiB / 4 CPU container. Team review of evidence and both languages is still required.",
     }
-    Path(args.output).write_text(json.dumps(result, indent=2) + "\n")
+    output_path.write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2))
     return (
         0

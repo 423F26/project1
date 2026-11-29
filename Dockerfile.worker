@@ -1,4 +1,4 @@
-FROM python:3.13-slim AS worker-base
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS worker-base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -23,9 +23,11 @@ from huggingface_hub import snapshot_download
 from pathlib import Path
 import json
 revisions = {
-    "ProsusAI/finbert": Path(snapshot_download(repo_id="ProsusAI/finbert", revision="main", cache_dir="/opt/models")).name,
-    "Helsinki-NLP/opus-mt-de-en": Path(snapshot_download(repo_id="Helsinki-NLP/opus-mt-de-en", revision="main", cache_dir="/opt/models")).name,
+    "ProsusAI/finbert": "0bc2ac10dda6929bcb1f77ccc43c7ec5c424f031",
+    "Helsinki-NLP/opus-mt-de-en": "1a922f3b32a8e809e17a47d4b32142d8105924e5",
 }
+for model, revision in revisions.items():
+    snapshot_download(repo_id=model, revision=revision, cache_dir="/opt/models")
 Path("/opt/models/model-revisions.json").write_text(json.dumps(revisions), encoding="utf-8")
 PY
 RUN HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 python - <<'PY'

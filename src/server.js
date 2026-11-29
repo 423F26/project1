@@ -65,7 +65,23 @@ function escapeHtml(value) {
 
 function renderFeed(items) {
   if (!items.length) return '<p class="feed-empty" data-de="Noch keine Meldungen verfügbar. Bitte versuchen Sie es später erneut.">No updates available yet. Please check back later.</p>';
-  const filingNames = { '10-K': 'Annual report', '10-Q': 'Quarterly report', '8-K': 'Current report', '20-F': 'Foreign issuer annual report', '6-K': 'Foreign issuer report', 'S-1': 'Registration statement', '4': 'Insider ownership change', '13F-HR': 'Institutional investment manager holdings', '424B1': 'Prospectus', '424B2': 'Prospectus supplement', '424B3': 'Prospectus', '424B4': 'Prospectus', '424B5': 'Prospectus supplement', '424B7': 'Prospectus', '487': 'Pre-effective pricing amendment' };
+  const filingNames = {
+    '10-K': ['Annual report', 'Jahresbericht'],
+    '10-Q': ['Quarterly report', 'Quartalsbericht'],
+    '8-K': ['Current report', 'Aktuelle Meldung'],
+    '20-F': ['Foreign issuer annual report', 'Jahresbericht ausländischer Emittenten'],
+    '6-K': ['Foreign issuer report', 'Bericht ausländischer Emittenten'],
+    'S-1': ['Registration statement', 'Registrierungserklärung'],
+    '4': ['Insider ownership change', 'Änderung einer Insiderbeteiligung'],
+    '13F-HR': ['Institutional investment manager holdings', 'Wertpapierbestände institutioneller Verwalter'],
+    '424B1': ['Prospectus', 'Prospekt'],
+    '424B2': ['Prospectus supplement', 'Prospektnachtrag'],
+    '424B3': ['Prospectus', 'Prospekt'],
+    '424B4': ['Prospectus', 'Prospekt'],
+    '424B5': ['Prospectus supplement', 'Prospektnachtrag'],
+    '424B7': ['Prospectus', 'Prospekt'],
+    '487': ['Pre-effective pricing amendment', 'Preisänderung vor Inkrafttreten'],
+  };
   const groups = [], companies = new Map();
   for (const item of items) {
     if (item.publisher !== 'SEC') { groups.push({ item }); continue; }
@@ -77,12 +93,19 @@ function renderFeed(items) {
     group.filings.push(item);
   }
   const filingEntry = (item, title) => {
-    const label = title ?? (item.form_type ? `${filingNames[item.form_type] ?? 'SEC filing'} (Form ${item.form_type})` : 'SEC filing');
+    const names = filingNames[item.form_type];
+    const label = title ?? `${names?.[0] ?? 'SEC filing'}${item.form_type ? ` (Form ${item.form_type})` : ''}`;
+    const translatedLabel = title == null
+      ? `${names?.[1] ?? 'SEC-Bericht'}${item.form_type ? ` (Form ${item.form_type})` : ''}`
+      : null;
     const fetchedAt = item.first_fetched_at ? mountainTime.format(new Date(item.first_fetched_at)) : '';
     const published = item.published_at
       ? `<time datetime="${escapeHtml(item.published_at)}">${mountainDateNumeric.format(new Date(item.published_at)).replaceAll('/', '-')} <span data-de="um">at</span> ${escapeHtml(mountainTime.format(new Date(item.published_at)))}</time>`
       : '<span data-de="Veröffentlichungszeit nicht verfügbar">Publication time unavailable</span>';
-    const link = `<a href="${escapeHtml(item.link)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}<span class="visually-hidden"> (opens in a new tab)</span></a>`;
+    const labelHtml = translatedLabel
+      ? `<span data-de="${escapeHtml(translatedLabel)}">${escapeHtml(label)}</span>`
+      : escapeHtml(label);
+    const link = `<a href="${escapeHtml(item.link)}" target="_blank" rel="noopener noreferrer">${labelHtml}<span class="visually-hidden"> (opens in a new tab)</span></a>`;
     return `<div class="filing-entry" data-link="${escapeHtml(item.link)}"><p class="filing-title">${link}</p><p class="filing-meta"><span><span data-de="Veröffentlicht">Published</span>: ${published} · <span data-de="Abgerufen um">Fetched at</span> <time datetime="${escapeHtml(item.first_fetched_at ?? '')}">${escapeHtml(fetchedAt)}</time></span></p></div>`;
   };
   return groups.map((group) => {
@@ -230,7 +253,7 @@ function createServer(options) {
       const languageLabel = de ? 'Sprache' : 'Language';
       const languageScript = `const s=document.getElementById('language-select');try{const saved=localStorage.getItem('pageLanguage'),query=new URLSearchParams(location.search);if(!query.has('lang')&&saved==='de'){query.set('lang','de');location.replace(location.pathname+'?'+query.toString()+location.hash)}else localStorage.setItem('pageLanguage','${language}')}catch{}s.addEventListener('change',()=>{const lang=s.value==='de'?'de':'en';try{localStorage.setItem('pageLanguage',lang)}catch{}const target=new URL(location.href);target.searchParams.set('lang',lang);location.assign(target.pathname+target.search+target.hash)});`;
       const languageHash = createHash('sha256').update(languageScript).digest('base64');
-      const html = `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Zwicky | ${title}</title><style>body{margin:24px;background:#000;color:#eeeae3;font:16px/1.6 Arial,Helvetica,sans-serif}.page-header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:32px;padding-bottom:24px;border-bottom:1px solid #34373b}.brand{color:inherit;font:400 32px/1.2 Georgia,'Times New Roman',serif;text-decoration:none}.language-picker{position:relative;display:inline-flex;align-items:center}.language-picker:after{position:absolute;right:14px;color:#b8b8b5;content:'⌄';pointer-events:none}.language-picker select{width:140px;min-height:44px;padding:8px 32px;appearance:none;border:1px solid #777;border-radius:22px;background:#000;color:#eeeae3;font:inherit;text-align:center;text-align-last:center}a:focus-visible,select:focus-visible{outline:2px solid #bfd8ed;outline-offset:4px}</style></head><body><header class="page-header"><a class="brand" href="/">Zwicky</a><label class="language-picker"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">${languageLabel}</span><select id="language-select" aria-label="${languageLabel}"><option value="en"${language === 'en' ? ' selected' : ''}>English</option><option value="de"${language === 'de' ? ' selected' : ''}>Deutsch</option></select></label></header><main><h1>${title}</h1><h2>${escapeHtml(job.title)}</h2><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(output)}</pre></main><script>${languageScript}</script></body></html>`;
+      const html = `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Zwicky | ${title}</title><style>body{margin:24px;background:#000;color:#eeeae3;font:16px/1.6 Arial,Helvetica,sans-serif}.page-header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:32px;padding-bottom:24px;border-bottom:1px solid #34373b}.brand{color:inherit;font:400 32px/1.2 Georgia,'Times New Roman',serif;text-decoration:none}.language-picker{position:relative;display:inline-flex;align-items:center}.language-picker:after{position:absolute;right:14px;color:#b8b8b5;content:'⌄';pointer-events:none}.language-picker select{width:140px;min-height:44px;padding:8px 32px;appearance:none;border:1px solid #777;border-radius:22px;background:#000;color:#eeeae3;font:inherit;text-align:center;text-align-last:center}a:focus-visible,select:focus-visible{outline:2px solid #bfd8ed;outline-offset:4px}</style></head><body><a href="#main" style="color:#bfd8ed">${de ? 'Zum Inhalt' : 'Skip to content'}</a><header class="page-header"><a class="brand" href="/">Zwicky</a><label class="language-picker"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">${languageLabel}</span><select id="language-select" aria-label="${languageLabel}"><option value="en"${language === 'en' ? ' selected' : ''}>English</option><option value="de"${language === 'de' ? ' selected' : ''}>Deutsch</option></select></label></header><main id="main" tabindex="-1"><h1>${title}</h1><h2>${escapeHtml(job.title)}</h2><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(output)}</pre></main><script>${languageScript}</script></body></html>`;
       return reply(response, 200, html, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-${languageHash}'; base-uri 'none'; frame-ancestors 'none'` });
     }
     if (url.pathname === '/api/filings') {

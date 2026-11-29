@@ -458,6 +458,17 @@ def structured_document(data, text, period):
     return kind, anchors, False
 
 
+def extract_stored_source(data):
+    content_type = (
+        "application/pdf"
+        if data.startswith(b"%PDF-")
+        else "text/html"
+        if data.lstrip().startswith(b"<")
+        else "text/plain"
+    )
+    return legacy.extract_document(data, content_type, require_minimum=False)
+
+
 def retrieve(db, filing):
     LIBRARY.mkdir(parents=True, exist_ok=True)
     source = LIBRARY / (filing["id"] + ".source")
@@ -467,7 +478,8 @@ def retrieve(db, filing):
     ).fetchone()
     if stored and source.is_file() and anchor_path.is_file():
         return json.loads(anchor_path.read_text()), json.loads(stored["provenance"])
-    legacy_job = db.execute(
+    sec_index = filing["market"] == "US" and filing["url"].endswith("-index.htm")
+    legacy_job = None if sec_index else db.execute(
         "SELECT * FROM analysis_jobs WHERE (source_key=? OR (market=? AND filing_url=?)) AND status='complete' ORDER BY source_key LIKE 'UPLOAD:%' DESC,completed_at DESC LIMIT 1",
         (filing["source_key"], filing["market"], filing["url"]),
     ).fetchone()
@@ -478,14 +490,15 @@ def retrieve(db, filing):
     }
     data = None
     text = None
+    cached = False
     if legacy_job:
         old = legacy.SOURCE_DIR / (legacy_job["id"] + ".source")
         result = legacy.SOURCE_DIR / (legacy_job["id"] + ".result.json")
         if old.is_file() and result.is_file():
             payload = json.loads(result.read_text())
             data = old.read_bytes()
-            text = "\n".join(dict.fromkeys(p["original"] for p in payload["passages"]))
             provenance = payload["source"]
+            cached = True
     if data is None:
         job = {
             "market": filing["market"],
@@ -558,6 +571,8 @@ def retrieve(db, filing):
         embedded = legacy.german_publication(data).get("publicationText")
         if isinstance(embedded, str) and embedded:
             data = embedded.encode()
+    if cached:
+        text = extract_stored_source(data)
     kind, anchors, gaps = structured_document(
         data, text, filing["report_date"] or filing["filed_at"]
     )
@@ -655,16 +670,33 @@ def reserve(db, needed, protect_job_id="", protect_report_ids=()):
     return True
 
 
-def checkpoint(db, run, payload, status="running", error=""):
+def checkpoint(db, run, payload, status="running", error="", preserve_equal=False):
     raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     if len(raw.encode()) > MAX_REPORT_BYTES:
         raise legacy.Unavailable(
             "Report exceeds the 4 MiB output limit; previous checkpoint retained."
         )
     old = db.execute(
-        "SELECT artifact_bytes FROM report_runs WHERE id=?", (run["id"],)
-    ).fetchone()[0]
-    if not reserve(db, max(0, len(raw.encode()) - old)):
+        "SELECT payload,artifact_bytes FROM report_runs WHERE id=?", (run["id"],)
+    ).fetchone()
+    try:
+        old_reviewed = json.loads(old["payload"]).get("coverage", {}).get("reviewed", 0)
+    except (AttributeError, TypeError, ValueError):
+        old_reviewed = 0
+    reviewed = payload["coverage"]["reviewed"]
+    if old["payload"] and (
+        old_reviewed > reviewed or preserve_equal and old_reviewed == reviewed
+    ):
+        if status == "running":
+            return
+        db.execute(
+            "UPDATE report_runs SET status='partial',error=?,completed_at=? WHERE id=?",
+            (error[:500], now(), run["id"]),
+        )
+        db.commit()
+        return
+    old_bytes = old["artifact_bytes"] or 0
+    if not reserve(db, max(0, len(raw.encode()) - old_bytes)):
         raise legacy.Unavailable("Analysis storage quota is full.")
     db.execute(
         "UPDATE report_runs SET payload=?,artifact_bytes=?,status=?,error=?,completed_at=? WHERE id=?",
@@ -859,7 +891,7 @@ def process_report(db, run, generate_factory=model_client):
                         "policy": policy,
                         "filings": payload["filings"],
                         "anchors": [{"filingId": fid, "anchor": aid, **a}],
-                        "mode": "Candidate review. Mark absent support as uncertain until whole-document reconciliation.",
+                        "mode": "Candidate review of supplied passages only. Mark absent support as uncertain; this run cannot establish whole-document coverage.",
                     },
                 )
                 valid, rejected = validate_output(raw, anchors)
@@ -867,15 +899,15 @@ def process_report(db, run, generate_factory=model_client):
                     finding["label"] = "potential concern"
                     finding["uncertainty"] = {
                         "en": finding["uncertainty"]["en"]
-                        + " Not yet reconciled against other sections.",
+                        + " Not fully reconciled across all document sections.",
                         "de": finding["uncertainty"]["de"]
-                        + " Noch nicht mit anderen Abschnitten abgeglichen.",
+                        + " Noch nicht vollständig mit allen Dokumentabschnitten abgeglichen.",
                     }
                 for key in valid:
                     payload[key].extend(valid[key])
                 payload["coverage"]["rejected"] += rejected
                 payload["coverage"]["reviewed"] += 1
-                checkpoint(db, run, payload)
+                checkpoint(db, run, payload, preserve_equal=True)
             db.execute(
                 "UPDATE report_runs SET stage='summarizing' WHERE id=?", (run["id"],)
             )
@@ -1054,6 +1086,7 @@ def process_report(db, run, generate_factory=model_client):
                 payload,
                 "partial" if payload["coverage"]["reviewed"] else "unavailable",
                 str(e),
+                preserve_equal=True,
             )
         except (legacy.Unavailable, OSError) as saving:
             db.rollback()

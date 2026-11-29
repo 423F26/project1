@@ -8,7 +8,7 @@ const template = readFileSync(
   "utf8",
 ).replace(
   "<!-- FEED_ITEMS -->",
-  '<p class="feed-status"></p><nav class="feed-pagination" data-total-pages="1"><button id="previous-page"></button><div class="page-numbers"></div><span class="page-ellipsis"></span><button id="next-page"></button></nav>',
+  '<p class="feed-status"></p><nav class="feed-pagination" data-total-pages="3" data-sec-count="30" data-other-count="0"><button id="previous-page"></button><div class="page-numbers"></div><span class="page-ellipsis"></span><button id="next-page"></button></nav>',
 );
 function page(t, saved, denied = false) {
   const dom = new JSDOM(template, {
@@ -87,4 +87,64 @@ test("restores saved language and supports storage denial", (t) => {
   privatePage.document.getElementById("language-select").value = "en";
   privatePage.document.getElementById("language-select").dispatchEvent(new privatePage.Event("change"));
   assert.equal(privatePage.document.documentElement.lang, "en");
+});
+
+test("announces search results and localizes search failures", async (t) => {
+  const w = page(t);
+  w.matchMedia = () => ({ matches: true });
+  w.document.getElementById("company-results").scrollIntoView = () => {};
+  const filing = {
+    accession: "0000000001-26-000001",
+    filingDate: "2026-03-01",
+    form: "10-K",
+    reportDate: "2025-12-31",
+    url: "https://www.sec.gov/Archives/edgar/data/1/000000000126000001/filing.htm",
+  };
+  w.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      market: "US",
+      companies: [{ name: "Example", cik: "0000000001", ticker: "EX", filings: [filing] }],
+    }),
+  });
+  const form = w.document.getElementById("company-search-form");
+  form.dispatchEvent(new w.Event("submit", { bubbles: true, cancelable: true }));
+  await new Promise((resolve) => w.setTimeout(resolve, 0));
+  const status = w.document.getElementById("search-status");
+  assert.equal(status.textContent, "Found 1 company and 1 filing.");
+
+  const language = w.document.getElementById("language-select");
+  language.value = "de";
+  language.dispatchEvent(new w.Event("change"));
+  assert.equal(status.textContent, "1 Unternehmen und 1 Bericht gefunden.");
+
+  w.fetch = async () => ({
+    ok: false,
+    json: async () => ({ error: "The filing source returned HTTP 502." }),
+  });
+  form.dispatchEvent(new w.Event("submit", { bubbles: true, cancelable: true }));
+  await new Promise((resolve) => w.setTimeout(resolve, 0));
+  assert.equal(
+    status.textContent,
+    "Berichte konnten nicht gesucht werden. Bitte erneut versuchen.",
+  );
+});
+
+test("restores keyboard focus after numbered feed pagination", async (t) => {
+  const w = page(t);
+  w.matchMedia = () => ({ matches: true });
+  w.document.querySelector(".feed-heading").scrollIntoView = () => {};
+  w.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      html: '<p class="feed-empty">No filings.</p>',
+      totalPages: 3,
+      totalCounts: { sec: 30, other: 0 },
+    }),
+  });
+  const button = w.document.querySelector('.page-number[data-page="1"]');
+  button.focus();
+  button.click();
+  await new Promise((resolve) => w.setTimeout(resolve, 0));
+  assert.equal(w.document.activeElement.dataset.page, "1");
 });

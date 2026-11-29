@@ -1,0 +1,134 @@
+import json
+import io
+from pathlib import Path
+import sqlite3
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import benchmark_reports as benchmark
+
+
+class BenchmarkTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.db_path = self.root / "analysis.sqlite"
+        self.output = self.root / "benchmark.json"
+        with patch.object(benchmark.legacy, "DB_PATH", self.db_path):
+            db = benchmark.legacy.open_db()
+            db.execute("INSERT INTO companies VALUES('company','US','1','Example','')")
+            db.execute(
+                "INSERT INTO company_filings(id,company_id,source_key,market,url,title,form_type,filed_at,report_date) VALUES('primary','company','US:primary','US','https://www.sec.gov/primary','Current','10-K','2026-03-01','2025-12-31')"
+            )
+            db.commit()
+            db.close()
+
+    def run_benchmark(self, *, prior=None, exit_code=0):
+        argv = [
+            "benchmark_reports.py",
+            "--primary",
+            "primary",
+            "--disposable",
+            "--output",
+            str(self.output),
+        ]
+        if prior:
+            argv.extend(["--prior", prior])
+
+        class Process:
+            pid = 1
+
+            def wait(self, timeout):
+                return exit_code
+
+        def start_worker(*_args, **_kwargs):
+            db = benchmark.legacy.open_db()
+            run = db.execute("SELECT * FROM report_runs").fetchone()
+            db.execute(
+                "UPDATE report_runs SET status='partial',payload=? WHERE id=?",
+                (json.dumps({"coverage": {"reviewed": 1}}), run["id"]),
+            )
+            db.commit()
+            db.close()
+            return Process()
+
+        with (
+            patch.object(sys, "argv", argv),
+            patch.object(benchmark.subprocess, "Popen", side_effect=start_worker),
+            patch.object(benchmark.os, "killpg"),
+            patch.object(benchmark.legacy, "DB_PATH", self.db_path),
+            redirect_stdout(io.StringIO()),
+        ):
+            return benchmark.main()
+
+    def test_single_primary_benchmark_stores_no_comparison(self):
+        self.assertEqual(self.run_benchmark(), 0)
+        db = sqlite3.connect(self.db_path)
+        run = db.execute(
+            "SELECT prior_id,filing_ids FROM report_runs"
+        ).fetchone()
+        db.close()
+        self.assertEqual(run, (None, '["primary"]'))
+        self.assertEqual(json.loads(self.output.read_text())["status"], "partial")
+
+    def test_pair_benchmark_keeps_both_filings(self):
+        db = sqlite3.connect(self.db_path)
+        db.execute(
+            "INSERT INTO company_filings(id,company_id,source_key,market,url,title,form_type,filed_at,report_date) VALUES('prior','company','US:prior','US','https://www.sec.gov/prior','Prior','10-K','2025-03-01','2024-12-31')"
+        )
+        db.commit()
+        db.close()
+        self.assertEqual(self.run_benchmark(prior="prior"), 0)
+        db = sqlite3.connect(self.db_path)
+        run = db.execute(
+            "SELECT prior_id,filing_ids FROM report_runs"
+        ).fetchone()
+        db.close()
+        self.assertEqual(run[0], "prior")
+        self.assertEqual(json.loads(run[1]), ["primary", "prior"])
+
+    def test_pair_benchmark_rejects_later_filed_prior(self):
+        db = sqlite3.connect(self.db_path)
+        db.execute(
+            "INSERT INTO company_filings(id,company_id,source_key,market,url,title,form_type,filed_at,report_date) VALUES('prior','company','US:prior','US','https://www.sec.gov/prior','Prior amendment','10-K','2026-04-01','2024-12-31')"
+        )
+        db.commit()
+        db.close()
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.run_benchmark(prior="prior")
+        self.assertFalse(self.output.exists())
+
+    def test_failed_worker_preserves_partial_checkpoint(self):
+        self.assertEqual(self.run_benchmark(exit_code=1), 1)
+        db = sqlite3.connect(self.db_path)
+        run = db.execute("SELECT status,error,payload FROM report_runs").fetchone()
+        db.close()
+        self.assertEqual(run[0], "partial")
+        self.assertIn("process failed", run[1])
+        self.assertEqual(json.loads(run[2])["coverage"]["reviewed"], 1)
+
+    def test_benchmark_requires_disposable_acknowledgment(self):
+        argv = [
+            "benchmark_reports.py",
+            "--primary",
+            "primary",
+            "--output",
+            str(self.output),
+        ]
+        with (
+            patch.object(sys, "argv", argv),
+            patch.object(benchmark.legacy, "DB_PATH", self.db_path),
+            redirect_stderr(io.StringIO()),
+            self.assertRaises(SystemExit),
+        ):
+            benchmark.main()
+        self.assertFalse(self.output.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,12 @@
+.git
+.env
+.env.*
+certs/
+data/
+analysis/
+node_modules/
+*.key
+*.pem
+*.crt
+*.sqlite*
+*.db

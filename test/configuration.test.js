@@ -102,3 +102,25 @@ test('serves saved feed entries without publisher requests', () => {
     { limit: 20, secOffset: 0, otherOffset: 0, source: 'ECB', now: '2026-09-30T12:00:00.000Z' }
   ]);
 });
+
+test('SEC filing labels include German translations', () => {
+  const html = readFileSync(require.resolve('../public/index.html'), 'utf8');
+  const server = createServer({ tls: {}, allowedHosts: new Set(['plaintext.example.com']), rateLimit: 10, html, store: {
+    page: () => ({
+      items: [{
+        publisher: 'SEC',
+        company_name: 'Example Inc.',
+        form_type: '10-K',
+        link: 'https://www.sec.gov/Archives/edgar/data/1/000000000126000001/filing.htm',
+        first_fetched_at: '2026-09-30T12:00:00.000Z',
+        published_at: '2026-09-30T12:00:00.000Z',
+      }],
+      nextCursor: { secOffset: 1, otherOffset: 0 },
+      hasMore: false,
+      totalPages: 1,
+      totalCounts: { sec: 1, other: 0 },
+    }),
+  } });
+  const response = request(server);
+  assert.match(response.body, /data-de="Jahresbericht \(Form 10-K\)">Annual report \(Form 10-K\)/);
+});
