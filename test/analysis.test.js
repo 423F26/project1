@@ -98,6 +98,8 @@ test('accepts same-origin job creation, status polling, and completed result ret
     const page = await apiRequest(server, { method: 'GET', url: `/analysis/${jobs[0].id}?lang=de` });
     assert.equal(page.status, 200);
     assert.match(page.body, /Analysedetails/);
+    assert.match(page.body, /<a href="#main" style="color:#bfd8ed">Zum Inhalt<\/a>/);
+    assert.match(page.body, /<main id="main" tabindex="-1">/);
     assert.match(page.body, /&lt;script&gt;source&lt;\/script&gt;/);
     assert.match(page.body, /neutral/);
     const pendingPage = await apiRequest(server, { method: 'GET', url: `/analysis/${jobs[1].id}` });

@@ -4,7 +4,7 @@
 
 Model: [`ProsusAI/finbert`](https://huggingface.co/ProsusAI/finbert), by Prosus AI; see the FinBERT paper, [*FinBERT: Financial Sentiment Analysis with Pre-trained Language Models*](https://arxiv.org/abs/1908.10063).
 
-The model card identifies the weights as **CC BY-NC-SA 4.0**. Use is limited to non-commercial purposes; adaptations must follow the same license. The project uses the unmodified checkpoint for positive/negative/neutral sentiment classification. This notice and the license terms are included in the worker image at `/app/MODEL-NOTICES.md`.
+The worker pins revision `0bc2ac10dda6929bcb1f77ccc43c7ec5c424f031`. The model card identifies the weights as **CC BY-NC-SA 4.0**. Use is limited to non-commercial purposes; adaptations must follow the same license. The project uses the unmodified checkpoint for positive/negative/neutral sentiment classification. This notice is included in the worker image at `/app/docs/MODEL-NOTICES.md`.
 
 License: [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
@@ -12,7 +12,7 @@ License: [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 Internationa
 
 Model: [`Helsinki-NLP/opus-mt-de-en`](https://huggingface.co/Helsinki-NLP/opus-mt-de-en), from the OPUS-MT project.
 
-The model card lists the **Apache License 2.0**. It is used locally to translate German passages before sentiment classification. Original German passage text is retained with its translation.
+The worker pins revision `1a922f3b32a8e809e17a47d4b32142d8105924e5`. The model card lists the **Apache License 2.0**. It is used locally to translate German passages before sentiment classification. Original German passage text is retained with its translation.
 
 License: [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
 

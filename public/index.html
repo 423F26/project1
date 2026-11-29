@@ -196,7 +196,7 @@
     <div id="search-results"></div>
   </section>
   <section class="feed" aria-label="Recent filings" data-de-aria-label="Aktuelle Berichte">
-    <h2 class="feed-heading" data-de="Aktuelle Berichte">Recent Filings</h2>
+    <h2 class="feed-heading" tabindex="-1" data-de="Aktuelle Berichte">Recent Filings</h2>
     <form class="filter-controls" aria-label="Filing source filters" data-de-aria-label="Quellenfilter"><label><span data-de="Quelle">Filing source</span><select name="source"><option value="" data-de="Alle Quellen">All sources</option><option>SEC</option><option>BaFin</option><option>ECB</option></select></label><button type="submit"><span data-de="Filter anwenden">Apply filters</span></button><button type="reset"><span data-de="Zurücksetzen">Clear</span></button></form>
     <div id="recent-filings"><!-- FEED_ITEMS --></div>
   </section></main>
@@ -295,6 +295,7 @@
     languageSelect.addEventListener('change', () => {
       language = languageSelect.value === 'de' ? 'de' : 'en';
       showLanguage(language);
+      drawPagination();
       try { localStorage.setItem(languageKey, language); } catch (_) { /* Keep the current-visit choice. */ }
     });
     const feed = document.querySelector('.feed');
@@ -309,8 +310,8 @@
     const selectionToolbar = document.getElementById('selection-toolbar');
     const selectionCount = document.getElementById('selection-count');
     const searchCopy = {
-      en: { loading: 'Searching selected market…', noCompanies: 'No matching company found in this market.', noFilings: 'No filings match the selected type and reporting year.', noFilingsCompany: 'No matching filings for this company.', noGermanFilings: 'No matching publications were found in the German register.', filed: 'Filed', period: 'Reporting period', cik: 'CIK', ticker: 'Ticker', recent: 'Recent Filings', showMore: 'Show more', showLess: 'Show less', select: 'Select', selected: 'Selected', selectAll: 'Select all', deselectAll: 'Deselect all', selectedCount: count => `${count} selected`, analyze: 'Analyze selected', analysisQueued: count => `Queued ${count} ${count === 1 ? 'filing' : 'filings'} for local analysis.`, analysisRunning: count => `Local analysis is running for ${count} ${count === 1 ? 'filing' : 'filings'}.`, analysisComplete: count => `Local analysis complete for ${count} ${count === 1 ? 'filing' : 'filings'}.`, analysisUnavailable: count => `Analysis is unavailable for ${count} ${count === 1 ? 'filing' : 'filings'}.`, analysisFailed: count => `Analysis failed for ${count} ${count === 1 ? 'filing' : 'filings'}.`, filingAction: (action, title) => `${action} filing: ${title}`, usCount: count => `${count} ${count === 1 ? 'filing' : 'filings'}`, deCount: count => `${count} ${count === 1 ? 'publication' : 'publications'}`, error: 'Could not search filings. Please try again.' },
-      de: { loading: 'Suche im ausgewählten Markt…', noCompanies: 'In diesem Markt wurde kein passendes Unternehmen gefunden.', noFilings: 'Keine Berichte für die ausgewählte Berichtsart und das Berichtsjahr gefunden.', noFilingsCompany: 'Für dieses Unternehmen wurden keine passenden Berichte gefunden.', noGermanFilings: 'Im deutschen Register wurden keine passenden Veröffentlichungen gefunden.', filed: 'Eingereicht', period: 'Berichtszeitraum', cik: 'CIK', ticker: 'Ticker', recent: 'Aktuelle Berichte', showMore: 'Mehr anzeigen', showLess: 'Weniger anzeigen', select: 'Auswählen', selected: 'Ausgewählt', selectAll: 'Alle auswählen', deselectAll: 'Auswahl aufheben', selectedCount: count => `${count} ausgewählt`, analyze: 'Ausgewählte analysieren', analysisQueued: count => `${count} ${count === 1 ? 'Bericht' : 'Berichte'} zur lokalen Analyse vorgemerkt.`, analysisRunning: count => `Lokale Analyse für ${count} ${count === 1 ? 'Bericht' : 'Berichte'} läuft.`, analysisComplete: count => `Lokale Analyse für ${count} ${count === 1 ? 'Bericht' : 'Berichte'} abgeschlossen.`, analysisUnavailable: count => `Analyse für ${count} ${count === 1 ? 'Bericht' : 'Berichte'} nicht verfügbar.`, analysisFailed: count => `Analyse für ${count} ${count === 1 ? 'Bericht' : 'Berichte'} fehlgeschlagen.`, filingAction: (action, title) => `${action === 'Auswählen' ? 'Bericht auswählen' : 'Auswahl aufheben für Bericht'}: ${title}`, usCount: count => `${count} ${count === 1 ? 'Bericht' : 'Berichte'}`, deCount: count => `${count} ${count === 1 ? 'Veröffentlichung' : 'Veröffentlichungen'}`, error: 'Berichte konnten nicht gesucht werden. Bitte erneut versuchen.' }
+      en: { loading: 'Searching selected market…', noCompanies: 'No matching company found in this market.', noFilings: 'No filings match the selected type and reporting year.', noFilingsCompany: 'No matching filings for this company.', noGermanFilings: 'No matching publications were found in the German register.', filed: 'Filed', period: 'Reporting period', cik: 'CIK', ticker: 'Ticker', recent: 'Recent Filings', showMore: 'Show more', showLess: 'Show less', select: 'Select', selected: 'Selected', selectAll: 'Select all', deselectAll: 'Deselect all', selectedCount: count => `${count} selected`, analyze: 'Analyze selected', analysisQueued: count => `Queued ${count} ${count === 1 ? 'filing' : 'filings'} for local analysis.`, analysisRunning: count => `Local analysis is running for ${count} ${count === 1 ? 'filing' : 'filings'}.`, analysisComplete: count => `Local analysis complete for ${count} ${count === 1 ? 'filing' : 'filings'}.`, analysisUnavailable: count => `Analysis is unavailable for ${count} ${count === 1 ? 'filing' : 'filings'}.`, analysisFailed: count => `Analysis failed for ${count} ${count === 1 ? 'filing' : 'filings'}.`, filingAction: (action, title) => `${action} filing: ${title}`, foundUs: (companies, filings) => `Found ${companies} ${companies === 1 ? 'company' : 'companies'} and ${filings} ${filings === 1 ? 'filing' : 'filings'}.`, foundGerman: count => `Found ${count} ${count === 1 ? 'publication' : 'publications'}.`, usCount: count => `${count} ${count === 1 ? 'filing' : 'filings'}`, deCount: count => `${count} ${count === 1 ? 'publication' : 'publications'}`, error: 'Could not search filings. Please try again.' },
+      de: { loading: 'Suche im ausgewählten Markt…', noCompanies: 'In diesem Markt wurde kein passendes Unternehmen gefunden.', noFilings: 'Keine Berichte für die ausgewählte Berichtsart und das Berichtsjahr gefunden.', noFilingsCompany: 'Für dieses Unternehmen wurden keine passenden Berichte gefunden.', noGermanFilings: 'Im deutschen Register wurden keine passenden Veröffentlichungen gefunden.', filed: 'Eingereicht', period: 'Berichtszeitraum', cik: 'CIK', ticker: 'Ticker', recent: 'Aktuelle Berichte', showMore: 'Mehr anzeigen', showLess: 'Weniger anzeigen', select: 'Auswählen', selected: 'Ausgewählt', selectAll: 'Alle auswählen', deselectAll: 'Auswahl aufheben', selectedCount: count => `${count} ausgewählt`, analyze: 'Ausgewählte analysieren', analysisQueued: count => `${count} ${count === 1 ? 'Bericht' : 'Berichte'} zur lokalen Analyse vorgemerkt.`, analysisRunning: count => `Lokale Analyse für ${count} ${count === 1 ? 'Bericht' : 'Berichte'} läuft.`, analysisComplete: count => `Lokale Analyse für ${count} ${count === 1 ? 'Bericht' : 'Berichte'} abgeschlossen.`, analysisUnavailable: count => `Analyse für ${count} ${count === 1 ? 'Bericht' : 'Berichte'} nicht verfügbar.`, analysisFailed: count => `Analyse für ${count} ${count === 1 ? 'Bericht' : 'Berichte'} fehlgeschlagen.`, filingAction: (action, title) => `${action === 'Auswählen' ? 'Bericht auswählen' : 'Auswahl aufheben für Bericht'}: ${title}`, foundUs: (companies, filings) => `${companies} Unternehmen und ${filings} ${filings === 1 ? 'Bericht' : 'Berichte'} gefunden.`, foundGerman: count => `${count} ${count === 1 ? 'Veröffentlichung' : 'Veröffentlichungen'} gefunden.`, usCount: count => `${count} ${count === 1 ? 'Bericht' : 'Berichte'}`, deCount: count => `${count} ${count === 1 ? 'Veröffentlichung' : 'Veröffentlichungen'}`, error: 'Berichte konnten nicht gesucht werden. Bitte erneut versuchen.' }
     };
     function hideCompanyResults() {
       companyResults.hidden = true;
@@ -644,7 +645,8 @@
         syncSelectionControls();
         return;
       }
-      companySearchStatus.textContent = companies.some(company => company.filings.length) ? '' : copy.noFilings;
+      const filingCount = companies.reduce((count, company) => count + company.filings.length, 0);
+      companySearchStatus.textContent = filingCount ? copy.foundUs(companies.length, filingCount) : copy.noFilings;
       for (const company of companies) {
         const { details, content } = createCompanyDisclosure(company.name, company.filings.length, copy.usCount, copy, 'US', company.filings, `US:${company.cik}`);
         const metadata = [company.ticker && `${copy.ticker}: ${company.ticker}`, `${copy.cik}: ${company.cik}`].filter(Boolean).join(' · ');
@@ -688,7 +690,7 @@
         syncSelectionControls();
         return;
       }
-      companySearchStatus.textContent = '';
+      companySearchStatus.textContent = copy.foundGerman(filings.length);
       const groups = new Map();
       for (const filing of filings) {
         if (!groups.has(filing.company)) groups.set(filing.company, []);
@@ -736,8 +738,8 @@
       const query = new URLSearchParams(new FormData(companySearchForm));
       try {
         const response = await fetch(`/api/company-filings?${query}`, { headers: { accept: 'application/json' } });
+        if (!response.ok) throw new Error('Company search failed');
         const result = await response.json();
-        if (!response.ok) throw new Error(result.error || searchCopy[language].error);
         lastSearchResult = result;
         const ids = result.market === 'US' ? result.companies.map(c => c.companyId).filter(Boolean) : [...new Set(result.filings.map(f => f.companyId).filter(Boolean))];
         if (ids.length === 1) { location.href = `/companies/${ids[0]}?lang=${language}`; return; }
@@ -746,9 +748,9 @@
         document.getElementById('results-heading').textContent = language === 'de' ? 'Suchergebnisse' : 'Search results';
         document.getElementById('back-to-feed').textContent = searchCopy[language].recent;
         companyResults.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
-      } catch (error) {
+      } catch {
         lastSearchResult = null;
-        companySearchStatus.textContent = error.message || searchCopy[language].error;
+        companySearchStatus.textContent = searchCopy[language].error;
         syncSelectionControls();
       } finally {
         companySearchButton.disabled = false;
@@ -761,7 +763,12 @@
       parsed.innerHTML = markup;
       recentFilings.querySelectorAll('.feed-item, .feed-empty').forEach(item => item.remove());
       for (const incoming of parsed.querySelectorAll('.feed-item, .feed-empty')) {
-        incoming.querySelectorAll('[data-de]').forEach(item => { item.dataset.en = item.textContent; });
+        const translated = incoming.querySelectorAll('[data-de]');
+        for (const item of [incoming, ...translated]) {
+          if (!item.hasAttribute('data-de')) continue;
+          item.dataset.en = item.textContent;
+          if (language === 'de') item.textContent = item.dataset.de;
+        }
         recentFilings.insertBefore(incoming, status);
       }
     }
@@ -800,6 +807,7 @@
     async function loadPage(targetIndex) {
       if (loading) return;
       loading = true;
+      const focused = pagination.contains(document.activeElement) ? document.activeElement : null;
       status.textContent = language === 'de' ? 'Berichte werden geladen…' : 'Loading filings…';
       const cursor = cursorForPage(targetIndex);
       const query = filters(); query.set('secOffset', String(cursor.secOffset)); query.set('otherOffset', String(cursor.otherOffset));
@@ -807,12 +815,18 @@
         const response = await fetch(`/api/filings?${query}`, { headers: { accept: 'application/json' } });
         if (!response.ok) throw new Error('Unable to load filings.');
         const page = await response.json();
+        const stillFocused = focused && focused === document.activeElement;
         mergeFeed(page.html);
         pageInfo = { totalPages: page.totalPages || 1, totalCounts: page.totalCounts || { sec: 0, other: 0 } };
         pageIndex = targetIndex;
         drawPagination();
+        const heading = feed.querySelector('.feed-heading');
+        if (stillFocused && (!focused.isConnected || focused.disabled || focused.hidden || pagination.hidden)) {
+          const current = pagination.hidden ? null : pagination.querySelector('[aria-current="page"]');
+          (current ?? heading).focus({ preventScroll: true });
+        }
         status.textContent = '';
-        if (targetIndex > 0) feed.querySelector('.feed-heading').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
+        if (targetIndex > 0 && (!focused || stillFocused)) heading.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
       } catch (_) { status.textContent = language === 'de' ? 'Berichte konnten nicht geladen werden. Bitte erneut versuchen.' : 'Could not load filings. Please try again.'; }
       finally { loading = false; }
     }

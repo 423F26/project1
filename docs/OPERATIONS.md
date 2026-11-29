@@ -2,7 +2,7 @@
 
 ## Run locally
 
-Install Node.js 22.13 or newer, npm, Python 3.13, and OpenSSL. From the repository directory:
+Install Node.js 24 LTS (the package minimum is 22.13), npm, Python 3.13, and OpenSSL. From the repository directory:
 
 ```powershell
 npm ci
@@ -66,15 +66,71 @@ Rebuild both app and worker after deploying this change. The existing shared ana
 
 Compose publishes only `127.0.0.1:19283`. Keep the origin private; Cloudflare Access cannot protect a separately reachable origin. Keep Rocket Loader from handling the inline script through its `data-cfasync="false"` attribute; do not weaken CSP to admit injected scripts.
 
+The app image uses a pinned Node 24 LTS multi-platform digest; the worker uses a pinned Python 3.13 slim digest. `.dockerignore` excludes credentials, certificates, runtime data, and local dependencies from both build contexts. Update these image pins deliberately and rebuild before release.
+
 The one-time `rss-data-init` and `analysis-data-init` services run as root only to set ownership of their named volumes, then exit. The app runs unprivileged with all capabilities dropped. Its limits remain 0.25 CPU, 128 MiB RAM, 32 processes, read-only root filesystem, writable `/data` and `/analysis`, and an 8 MiB restricted `/tmp`. The separate `analysis-worker` has no published ports, a read-only root filesystem, writable `/analysis`, a 256 MiB restricted `/tmp`, 64-process limit, 4 CPU, 8 GiB RAM, and restart policy `unless-stopped`.
 
 Unexpected job failures show the processing stage and exception type in the UI; the full traceback is written to the worker log. Run `docker compose logs --tail=100 analysis-worker` from the directory containing `compose.yaml`. From another directory, find the container with `docker ps --filter label=com.docker.compose.service=analysis-worker --format '{{.Names}}'`, then run `docker logs --tail=100 <container-name>`. After deploying a worker update, retry the failed filing to capture a fresh error.
 
-The worker image downloads ProsusAI FinBERT and Helsinki-NLP German-to-English translation weights during build and records their resolved revisions. It also builds the pinned llama.cpp runtime and converts the pinned Qwen3-4B-Instruct-2507 checkpoint to Q4_K_M GGUF, retaining a SHA-256 manifest. Build disk usage is substantially larger than the quantized runtime model; reserve room for the original checkpoint and intermediate conversion. Build requires access to Hugging Face; the running worker is configured offline and sends no filing text externally. FinBERT's CC BY-NC-SA 4.0 license restricts its use to non-commercial purposes; preserve attribution and license terms from [Model notices](MODEL-NOTICES.md), also copied into the worker image. The translation model's published license is Apache 2.0.
+The worker image downloads the pinned ProsusAI FinBERT and Helsinki-NLP German-to-English translation revisions listed in [Model notices](MODEL-NOTICES.md). It also builds the pinned llama.cpp runtime and converts the pinned Qwen3-4B-Instruct-2507 checkpoint to Q4_K_M GGUF, retaining a SHA-256 manifest. Build disk usage is substantially larger than the quantized runtime model; reserve room for the original checkpoint and intermediate conversion. Build requires access to Hugging Face; the running worker is configured offline and sends no filing text externally. FinBERT's CC BY-NC-SA 4.0 license restricts its use to non-commercial purposes; preserve attribution and license terms from [Model notices](MODEL-NOTICES.md), also copied into the worker image. The translation model's published license is Apache 2.0.
 
 `analysis_data` stores the company catalog, jobs, reports, assessments, original documents, anchors, and legacy passage results. The 25 GiB logical cap includes all of these artifacts plus staged uploads. Terminal report payloads and unprotected old originals can be pruned; queued/active report inputs and active jobs are protected. Catalog metadata survives pruning. Removed report payloads show unavailable; removed document views return `410`. Assessments referring to a pruned report are invalidated. A named Docker volume has no portable hard-size limit in this Compose file, so configure a host filesystem/volume quota if a physical cap is required. `docker compose down -v` removes both `rss_data` and `analysis_data`.
 
 Outbound HTTPS to the fixed feeds, SEC data endpoints, and Unternehmensregister is required. SEC requests include `charles.smith26@student.montana.edu` in the User-Agent. Feed history stays in `rss_data` across rebuilds and `docker compose down`; `docker compose down -v` erases it. There is no automatic pruning.
+
+## Backups and restoration
+
+Reports, original documents, anchors, queues, and feed history live in the `analysis_data` and `rss_data` volumes. Wait for active jobs to finish, stop both services, and write each backup to a new directory under a private, off-host location. Do not use `docker compose down -v`.
+
+```sh
+set -eu
+umask 077
+BACKUP_DIR=$(mktemp -d /path/to/private/off-host/zwicky-backup.XXXXXX)
+docker compose stop plaintext analysis-worker
+trap 'docker compose up -d plaintext analysis-worker || true' EXIT
+ANALYSIS_VOLUME=$(docker inspect "$(docker compose ps -aq analysis-worker)" --format '{{range .Mounts}}{{if eq .Destination "/analysis"}}{{.Name}}{{end}}{{end}}')
+RSS_VOLUME=$(docker inspect "$(docker compose ps -aq plaintext)" --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}')
+test -n "$ANALYSIS_VOLUME"
+test -n "$RSS_VOLUME"
+docker run --rm -v "$ANALYSIS_VOLUME:/data:ro" --entrypoint tar project1-app -czf - -C /data . > "$BACKUP_DIR/analysis-data.tar.gz"
+docker run --rm -v "$RSS_VOLUME:/data:ro" --entrypoint tar project1-app -czf - -C /data . > "$BACKUP_DIR/rss-data.tar.gz"
+(cd "$BACKUP_DIR" && sha256sum analysis-data.tar.gz rss-data.tar.gz > SHA256SUMS)
+docker compose up -d plaintext analysis-worker
+trap - EXIT
+echo "$BACKUP_DIR"
+```
+
+For recovery, set `BACKUP_DIR` to the selected backup directory. Run from the Compose directory, verify the checksums, and restore into **new** volumes so the original data remains available for rollback:
+
+```sh
+set -eu
+(cd "$BACKUP_DIR" && sha256sum -c SHA256SUMS)
+RECOVERY_PROJECT="zwicky-recovery-$(date -u +%Y%m%d%H%M%S)"
+ANALYSIS_VOLUME="${RECOVERY_PROJECT}_analysis_data"
+RSS_VOLUME="${RECOVERY_PROJECT}_rss_data"
+EXISTING_VOLUMES=$(docker volume ls --filter "name=$RECOVERY_PROJECT" --format '{{.Name}}')
+test -z "$EXISTING_VOLUMES"
+docker compose -p "$RECOVERY_PROJECT" create --no-build
+docker run --rm -i --user 0:0 -v "$ANALYSIS_VOLUME:/data" --entrypoint tar project1-app -xzpf - -C /data < "$BACKUP_DIR/analysis-data.tar.gz"
+docker run --rm -i --user 0:0 -v "$RSS_VOLUME:/data" --entrypoint tar project1-app -xzpf - -C /data < "$BACKUP_DIR/rss-data.tar.gz"
+docker compose stop plaintext analysis-worker
+docker compose -p "$RECOVERY_PROJECT" up -d --no-build
+echo "$RECOVERY_PROJECT"
+```
+
+Keep using `-p "$RECOVERY_PROJECT"` for subsequent Compose operations. Verify saved report, sentiment, and document links after startup before retiring the previous project. This procedure has not yet been exercised against the deployment host.
+
+## Demonstration runbook
+
+**Release gate:** No exact English/German filing IDs or saved-report URLs are recorded here yet. Do not treat the demo as prepared until both documents have completed the local sentiment and report pipelines and their exact metadata and links are captured in private deployment notes (never in Git).
+
+1. Start the existing Compose project and confirm `plaintext` and `analysis-worker` are healthy; verify both saved reports open after a controlled restart.
+2. Open each recorded company page and choose the saved report entry. Do not press **Run report**; the reports must already be processed.
+3. Present the English original, then the German original; switch the report language between English and Deutsch without starting a job.
+4. Open at least one source quotation in each report and verify the evidence viewer shows the original-language document and linked passage.
+5. If the app is unavailable, use a backup whose restoration has already been verified. Do not retrieve or reanalyze source documents during the presentation.
+
+Reports remain partial, table interpretation is unvalidated, and numeric bias scores are withheld. If any saved report or evidence link is unavailable, stop the demonstration rather than presenting an unverified analysis.
 
 ## Documentation website
 
@@ -108,20 +164,19 @@ Run `npm test` and `git diff --check`; the test command selects `python3` on POS
 
 Software tests use controlled source/model fixtures. They do not establish financial-review accuracy. Before enabling scores, humans must approve reviewed English and German examples covering the documented score cases, misleading claims explained elsewhere, non-bias sentiment, contradictory periods, unsupported claims, risk indicators, incomplete tables/pages, and adversarial instructions. Check both saved explanation languages against original evidence. Keep scores withheld until that review and complete-coverage validation are approved; do not enable scores through an unreviewed environment flag.
 
-To measure a representative cached English pair and German pair on the target machine:
+The benchmark writes a real report, refreshes the company assessment, and uses normal quota pruning in the database named by `ANALYSIS_DB_PATH`. **Never benchmark against the live analysis volume.** Run only against a disposable copy, with the scheduler stopped and no app instance writing to that copy.
 
-1. Build the worker and collect/cache each filing's metadata using normal search. Obtain filing IDs from the company JSON endpoint.
-2. Finish pending runs and stop the scheduler: `docker compose stop analysis-worker`.
-3. Run each pair separately in the existing constrained service:
+1. Build the worker and collect/cache the selected filing metadata using normal search. Obtain filing IDs from the company JSON endpoint.
+2. Prepare a disposable copy of the `analysis_data` volume and run the worker with that copy mounted at `/analysis`.
+3. Run one primary filing per document, using a new output filename each time, or add `--prior PRIOR_ID` to benchmark a pair:
 
    ```sh
-   docker compose run --rm analysis-worker python src/benchmark_reports.py --primary PRIMARY_ID --prior PRIOR_ID --output /analysis/benchmark-en.json
-   docker compose run --rm analysis-worker python src/benchmark_reports.py --primary PRIMARY_ID --prior PRIOR_ID --output /analysis/benchmark-de.json
+   python src/benchmark_reports.py --disposable --primary PRIMARY_ID --output /analysis/benchmark-en.json
+   python src/benchmark_reports.py --disposable --primary PRIMARY_ID --output /analysis/benchmark-de.json
    ```
 
 4. Inspect elapsed time, child peak memory, coverage/rejections, status, stored evidence, and both languages. Target: at most 3600 seconds of active processing within 8 GiB / 4 CPU. Queue waiting is excluded. A partial report alone is not a quality pass.
-5. Resume with `docker compose up -d analysis-worker`.
 
-Implementation-environment validation on November 4, 2026: automated Node/Python checks passed. `docker compose config` could not run because Docker is not installed. Real English/German model benchmarks and image execution were not run: the environment has neither the worker image nor model weights. **Memory, throughput, model quality, and image build remain unverified.** Do not read fixture tests as completion of these deployment checks.
+Implementation-environment validation on November 29, 2026: automated Node/Python checks passed. Docker was unavailable, and the local memory limit prevented a run with the configured report runtime. **English/German report benchmarks, model quality, and deployment remain unverified.** Do not read fixture tests as completion of these checks.
 
 The project version remains **0.2.1** pending release. Keep package manifests and collector User-Agent synchronized when releasing. Human maintainers own the [Agile records](https://github.com/423F26/project1/tree/main/docs/agile); agents leave them untouched.

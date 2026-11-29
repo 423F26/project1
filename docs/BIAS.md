@@ -1,8 +1,8 @@
-# Financial bias: planned analysis
+# Financial bias review methodology
 
-This is the team's agreed specification. The app can retrieve selected filings and run local passage-level financial sentiment. It does **not** produce bias findings, calculate bias scores, or highlight documents. Sentiment is not financial bias and must never be substituted for the documented review rules or score.
+This is the team's agreed review methodology. Zwicky can generate experimental, partial bias-review reports from selected filings; complete-document and table coverage is not validated, and numeric scores remain withheld. Local passage sentiment is separate. Sentiment is not financial bias and must never be used as a finding, evidence, or score input.
 
-The planned report helps finance professionals and everyday investors understand a company. Use plain explanations while keeping useful figures, terms, and qualifications. The scoring rules are product choices that still need testing against reviewed examples.
+Reports aim to help finance professionals and everyday investors understand a company. Use plain explanations while keeping useful figures, terms, and qualifications. The scoring rules are product choices that still need testing against reviewed examples.
 
 ## What counts as bias?
 

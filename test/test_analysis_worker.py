@@ -21,6 +21,41 @@ class TinyTokenizer:
 
 
 class AnalysisWorkerTests(unittest.TestCase):
+    def test_model_loaders_use_pinned_revisions_in_offline_cache(self):
+        revisions = {
+            worker.FINBERT_ID: "0bc2ac10dda6929bcb1f77ccc43c7ec5c424f031",
+            worker.TRANSLATION_ID: "1a922f3b32a8e809e17a47d4b32142d8105924e5",
+        }
+        calls = []
+
+        class Loader:
+            def __init__(self, name):
+                self.name = name
+
+            def from_pretrained(self, model_id, **kwargs):
+                calls.append((self.name, model_id, kwargs))
+                return SimpleNamespace(eval=lambda: model)
+
+        model = SimpleNamespace(eval=lambda: model)
+        transformers = SimpleNamespace(
+            AutoTokenizer=Loader("tokenizer"),
+            AutoModelForSequenceClassification=Loader("classifier"),
+            AutoModelForSeq2SeqLM=Loader("translator"),
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            Path(temp, "model-revisions.json").write_text(json.dumps(revisions))
+            with patch.object(worker, "MODEL_CACHE", Path(temp)), \
+                 patch.dict(worker.sys.modules, {"transformers": transformers}), \
+                 patch.dict(worker.os.environ, {"HF_HUB_OFFLINE": "1"}):
+                worker.load_classifier()
+                worker.ensure_translation(None, None, None)
+
+        self.assertEqual([call[2]["revision"] for call in calls], [
+            revisions[worker.FINBERT_ID], revisions[worker.FINBERT_ID],
+            revisions[worker.TRANSLATION_ID], revisions[worker.TRANSLATION_ID],
+        ])
+        self.assertTrue(all(call[2]["local_files_only"] for call in calls))
+
     def test_issuer_match_requires_entity_report_period_language_and_verified_catalog_link(self):
         publication = {"companyNameAtTimeOfPublication": "Siemens Aktiengesellschaft", "language": "de",
                        "title": "Konzernabschluss zum Geschäftsjahr vom 01.10.2023 bis zum 30.09.2024"}
