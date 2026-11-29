@@ -416,8 +416,9 @@ def chunk_text(tokenizer: Any, passage: str, max_tokens: int = 480) -> list[str]
 def load_classifier():
     from transformers import AutoModelForSequenceClassification, AutoTokenizer
     local_only = os.environ.get("HF_HUB_OFFLINE", "0") == "1"
-    tokenizer = AutoTokenizer.from_pretrained(FINBERT_ID, cache_dir=MODEL_CACHE, local_files_only=local_only)
-    classifier = AutoModelForSequenceClassification.from_pretrained(FINBERT_ID, cache_dir=MODEL_CACHE, local_files_only=local_only).eval()
+    revision = pinned_model_revision(FINBERT_ID)
+    tokenizer = AutoTokenizer.from_pretrained(FINBERT_ID, cache_dir=MODEL_CACHE, local_files_only=local_only, revision=revision)
+    classifier = AutoModelForSequenceClassification.from_pretrained(FINBERT_ID, cache_dir=MODEL_CACHE, local_files_only=local_only, revision=revision).eval()
     return tokenizer, classifier
 
 
@@ -435,10 +436,19 @@ def ensure_translation(torch: Any, translator: Any, tokenizer: Any) -> tuple[Any
     from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
     local_only = os.environ.get("HF_HUB_OFFLINE", "0") == "1"
-    tokenizer = AutoTokenizer.from_pretrained(TRANSLATION_ID, cache_dir=MODEL_CACHE, local_files_only=local_only)
-    translator = AutoModelForSeq2SeqLM.from_pretrained(TRANSLATION_ID, cache_dir=MODEL_CACHE, local_files_only=local_only)
+    revision = pinned_model_revision(TRANSLATION_ID)
+    tokenizer = AutoTokenizer.from_pretrained(TRANSLATION_ID, cache_dir=MODEL_CACHE, local_files_only=local_only, revision=revision)
+    translator = AutoModelForSeq2SeqLM.from_pretrained(TRANSLATION_ID, cache_dir=MODEL_CACHE, local_files_only=local_only, revision=revision)
     translator.eval()
     return translator, tokenizer
+
+
+def pinned_model_revision(model_id: str) -> str | None:
+    try:
+        revision = json.loads((MODEL_CACHE / "model-revisions.json").read_text(encoding="utf-8"))[model_id]
+    except (OSError, KeyError, TypeError, ValueError):
+        return None
+    return revision if isinstance(revision, str) and re.fullmatch(r"[a-f0-9]{40}", revision) else None
 
 
 def translate_text(torch: Any, tokenizer: Any, model: Any, text: str) -> str:
@@ -474,13 +484,10 @@ def recover_interrupted(db: sqlite3.Connection) -> None:
 
 
 def model_revision(model: Any, model_id: str) -> str:
-    revision = getattr(model.config, "_commit_hash", None)
+    revision = getattr(getattr(model, "config", None), "_commit_hash", None)
     if revision:
         return str(revision)
-    try:
-        return str(json.loads((MODEL_CACHE / "model-revisions.json").read_text(encoding="utf-8"))[model_id])
-    except (OSError, KeyError, ValueError):
-        return "resolved-at-runtime"
+    return pinned_model_revision(model_id) or "resolved-at-runtime"
 
 
 def process(db: sqlite3.Connection, job: sqlite3.Row, models: list[Any]) -> None:

@@ -202,10 +202,10 @@ function germanFilingRows(html) {
 
 function germanTypeMatches(filing, formType) {
   if (formType === 'any') return true;
-  const text = normalize(`${filing.information} ${filing.title}`).replace(/[\u00ad\u2011]/g, '');
-  const annual = /jahresabschluss|jahresfinanzbericht|annual report|annual financial|gesch[aä]ftsbericht|bilanz/i.test(text);
-  const interim = /zwischenbericht|halbjahres|quartalsbericht|interim report|quarterly report/i.test(text);
-  if (formType === 'annual') return annual || /rechnungslegung.{0,20}finanzberichte/i.test(text);
+  const text = normalize(filing.title).replace(/[\u00ad\u2011]/g, '');
+  const annual = /jahresabschluss|konzernabschluss|jahresfinanzbericht|annual report|annual financial|gesch[aä]ftsbericht|bilanz/i.test(text);
+  const interim = /zwischenbericht|halbjahres|quartalsbericht|quartalsmitteilung|interim report|quarterly report/i.test(text);
+  if (formType === 'annual') return annual && !interim;
   if (formType === 'interim') return interim;
   return !annual && !interim;
 }
