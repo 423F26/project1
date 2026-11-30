@@ -52,7 +52,7 @@ Deploy the app and worker release images after this change. The existing shared 
 
 ## Deploy with Docker Compose
 
-1. Install Docker with Compose. Copy `.env.example` to `.env`; set `ALLOWED_HOSTS` to the deployed hostname and `IMAGE_TAG` to a published release tag (for example, `v0.2.1`). Use the actual hostname if deploying elsewhere; comma-separated hostnames are allowed, without schemes or ports. `latest` tracks the newest stable release but is mutable.
+1. Install Docker with Compose. Copy `.env.example` to `.env`; set `ALLOWED_HOSTS` to the deployed hostname and `IMAGE_TAG` to a published release tag (for example, `v0.2.2`). Use the actual hostname if deploying elsewhere; comma-separated hostnames are allowed, without schemes or ports. `latest` tracks the newest stable release but is mutable.
 2. Put the deployment certificate in `certs/tls.crt` and its matching private key in `certs/tls.key`. Use a Cloudflare Origin CA or publicly trusted certificate covering the public hostname.
 3. Run:
 
@@ -163,7 +163,7 @@ Run `npm test` and `git diff --check`; the test command selects `python3` on POS
 
 ### Docker releases
 
-Pushing a stable version tag (for example, `v0.2.1`) runs [the release workflow](https://github.com/423F26/project1/blob/main/.github/workflows/docker-release.yml). After the test suite passes, it builds and publishes the app and worker to `ghcr.io/423f26/project1-app` and `ghcr.io/423f26/project1-analysis-worker` with the version tag and `latest`, then creates a GitHub Release with generated notes. On first publish, make both GitHub Container Registry packages public for unauthenticated deployment; otherwise configure the deployment host to authenticate to GHCR. Set `IMAGE_TAG` in `.env` to a release tag to pin deployments, then run `docker compose pull` and `docker compose up -d`.
+Every push to `main` runs the tests and publishes both images to `ghcr.io/423f26/project1-app` and `ghcr.io/423f26/project1-analysis-worker`, tagged `sha-<short-SHA>`. Pushing a stable version tag (for example, `v0.2.2`) runs the same builds with the version tag and `latest`, then creates a GitHub Release with generated notes. On first publish, make both GitHub Container Registry packages public for unauthenticated deployment; otherwise configure the deployment host to authenticate to GHCR. Set `IMAGE_TAG` in `.env` to a release tag to pin deployments, then run `docker compose pull` and `docker compose up -d`.
 
 ### Local model acceptance and benchmarks
 
@@ -184,4 +184,4 @@ The benchmark writes a real report, refreshes the company assessment, and uses n
 
 Implementation-environment validation on November 29, 2026: automated Node/Python checks passed. Docker was unavailable, and the local memory limit prevented a run with the configured report runtime. **English/German report benchmarks, model quality, and deployment remain unverified.** Do not read fixture tests as completion of these checks.
 
-The project version remains **0.2.1** pending release. Keep package manifests and collector User-Agent synchronized when releasing. Human maintainers own the [Agile records](https://github.com/423F26/project1/tree/main/docs/agile); agents leave them untouched.
+The project version is **0.2.2**. Keep package manifests and collector User-Agent synchronized when releasing. Human maintainers own the [Agile records](https://github.com/423F26/project1/tree/main/docs/agile); agents leave them untouched.
