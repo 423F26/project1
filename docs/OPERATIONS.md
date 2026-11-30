@@ -48,16 +48,17 @@ For a German filing marked unavailable or failed:
 
 Uploads and inference remain local to the deployed app/worker. Uploaded English documents bypass translation. The result records the registry reference, user-supplied filename and SHA-256, or the actual issuer URL for automatic retrieval. All existing readability/word-count/model limits apply; uploads do not add OCR. Staged uploads count toward the 25 GiB quota and are removed after processing. Upload requests have a two-minute deadline; a full quota rejects new uploads. If upload fails, the chosen file/language are retained in the current page so it can be retried.
 
-Rebuild both app and worker after deploying this change. The existing shared analysis volume and initialization service are reused; the new metadata table is created automatically without changing existing jobs.
+Deploy the app and worker release images after this change. The existing shared analysis volume and initialization service are reused; the new metadata table is created automatically without changing existing jobs.
 
 ## Deploy with Docker Compose
 
-1. Install Docker with Compose. Copy `.env.example` to `.env` and set `ALLOWED_HOSTS=esof423.csit.help` for the documented public hostname. Use the actual hostname if deploying elsewhere; comma-separated hostnames are allowed, without schemes or ports.
+1. Install Docker with Compose. Copy `.env.example` to `.env`; set `ALLOWED_HOSTS` to the deployed hostname and `IMAGE_TAG` to a published release tag (for example, `v0.2.1`). Use the actual hostname if deploying elsewhere; comma-separated hostnames are allowed, without schemes or ports. `latest` tracks the newest stable release but is mutable.
 2. Put the deployment certificate in `certs/tls.crt` and its matching private key in `certs/tls.key`. Use a Cloudflare Origin CA or publicly trusted certificate covering the public hostname.
 3. Run:
 
    ```powershell
-   docker compose up --build -d
+   docker compose pull
+   docker compose up -d
    docker compose ps -a
    docker compose logs --tail=50 plaintext
    ```
@@ -159,6 +160,10 @@ Never commit `.env`, certificates, private keys, or runtime data.
 ## Checks and releases
 
 Run `npm test` and `git diff --check`; the test command selects `python3` on POSIX and `python` on Windows. Run `docker compose config` after Compose changes. UI checks cover English/German, retained inputs, keyboard focus, 320px reflow, empty/populated feeds, cached comparison proposals, and PDF/HTML evidence navigation.
+
+### Docker releases
+
+Publishing a stable GitHub Release runs [the Docker release workflow](https://github.com/423F26/project1/blob/main/.github/workflows/docker-release.yml). It runs the test suite, then builds and publishes the app and worker to `ghcr.io/423f26/project1-app` and `ghcr.io/423f26/project1-analysis-worker`, tagged with the release tag and `latest`. On first publish, make both GitHub Container Registry packages public for unauthenticated deployment; otherwise configure the deployment host to authenticate to GHCR. Set `IMAGE_TAG` in `.env` to a release tag to pin deployments, then run `docker compose pull` and `docker compose up -d`.
 
 ### Local model acceptance and benchmarks
 

@@ -1,25 +1,20 @@
 services:
   rss-data-init:
-    image: project1-app
-    build: .
+    image: ghcr.io/423f26/project1-app:${IMAGE_TAG:-latest}
     user: root
     command: ["chown", "-R", "node:node", "/data"]
     volumes:
       - rss_data:/data
     restart: "no"
   analysis-data-init:
-    image: project1-analysis-worker
-    build:
-      context: .
-      dockerfile: Dockerfile.worker
+    image: ghcr.io/423f26/project1-analysis-worker:${IMAGE_TAG:-latest}
     user: root
     command: ["chown", "-R", "1000:1000", "/analysis"]
     volumes:
       - analysis_data:/analysis
     restart: "no"
   plaintext:
-    image: project1-app
-    build: .
+    image: ghcr.io/423f26/project1-app:${IMAGE_TAG:-latest}
     depends_on:
       rss-data-init:
         condition: service_completed_successfully
@@ -48,10 +43,7 @@ services:
     mem_limit: 128m
     restart: unless-stopped
   analysis-worker:
-    image: project1-analysis-worker
-    build:
-      context: .
-      dockerfile: Dockerfile.worker
+    image: ghcr.io/423f26/project1-analysis-worker:${IMAGE_TAG:-latest}
     depends_on:
       analysis-data-init:
         condition: service_completed_successfully
