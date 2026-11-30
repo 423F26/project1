@@ -163,7 +163,7 @@ Run `npm test` and `git diff --check`; the test command selects `python3` on POS
 
 ### Docker releases
 
-Publishing a stable GitHub Release runs [the Docker release workflow](https://github.com/423F26/project1/blob/main/.github/workflows/docker-release.yml). It runs the test suite, then builds and publishes the app and worker to `ghcr.io/423f26/project1-app` and `ghcr.io/423f26/project1-analysis-worker`, tagged with the release tag and `latest`. On first publish, make both GitHub Container Registry packages public for unauthenticated deployment; otherwise configure the deployment host to authenticate to GHCR. Set `IMAGE_TAG` in `.env` to a release tag to pin deployments, then run `docker compose pull` and `docker compose up -d`.
+Pushing a stable version tag (for example, `v0.2.1`) runs [the release workflow](https://github.com/423F26/project1/blob/main/.github/workflows/docker-release.yml). After the test suite passes, it builds and publishes the app and worker to `ghcr.io/423f26/project1-app` and `ghcr.io/423f26/project1-analysis-worker` with the version tag and `latest`, then creates a GitHub Release with generated notes. On first publish, make both GitHub Container Registry packages public for unauthenticated deployment; otherwise configure the deployment host to authenticate to GHCR. Set `IMAGE_TAG` in `.env` to a release tag to pin deployments, then run `docker compose pull` and `docker compose up -d`.
 
 ### Local model acceptance and benchmarks
 

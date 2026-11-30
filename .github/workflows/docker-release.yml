@@ -1,14 +1,15 @@
 name: Publish Docker images
 
 on:
-  release:
-    types: [released]
+  push:
+    tags: ["v*"]
 
 permissions:
   contents: read
 
 jobs:
   test:
+    if: ${{ !contains(github.ref_name, '-') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,11 +24,11 @@ jobs:
       - run: npm test
 
   publish:
-    if: ${{ !github.event.release.prerelease }}
+    if: ${{ !contains(github.ref_name, '-') }}
     needs: test
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
       packages: write
     steps:
       - uses: actions/checkout@v4
@@ -67,3 +68,7 @@ jobs:
           push: true
           tags: ${{ steps.worker-meta.outputs.tags }}
           labels: ${{ steps.worker-meta.outputs.labels }}
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
