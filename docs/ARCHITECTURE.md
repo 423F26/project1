@@ -36,7 +36,7 @@ Existing APIs remain available except that home-feed date overrides now return `
 | `POST /api/analysis-jobs`, `GET /api/analysis-jobs?ids=...`, `GET /api/analysis-jobs/{id}` | Existing selected-filing sentiment jobs |
 | `POST /api/analysis-jobs/{id}/upload` | Existing bounded German original upload |
 | `GET /analysis/{id}` | Existing sentiment details, explicitly separate from bias |
-| `GET /companies/{companyId}` | Company assessment, report history, all known filings, manual controls |
+| `GET /companies/{companyId}` | Company identity and manual report setup using cached filings; assessment, report history, and the full filing list are not rendered here |
 | `GET /api/companies/{companyId}` | Same saved company data as JSON |
 | `GET /api/company-filings/{filingId}/prior` | Earlier cached filing with the same form and a known earlier reporting period; no retrieval |
 | `POST /api/report-runs` | `{companyId, primaryId, priorId?, additionalIds?}`; 1–40 cached filings from one company; returns `202 {id,status}` |

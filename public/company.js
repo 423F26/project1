@@ -1,18 +1,24 @@
 const primary = document.getElementById('primary');
 const prior = document.getElementById('prior');
 const status = document.getElementById('status');
+const reportOutput = document.getElementById('report-output');
 const de = pageData.lang === 'de';
 
+function showLoading(message) {
+  const bar = document.createElement('span');
+  bar.className = 'loading-bar';
+  bar.setAttribute('aria-hidden', 'true');
+  const label = document.createElement('span');
+  label.textContent = message;
+  status.replaceChildren(bar, label);
+  status.classList.add('is-loading');
+}
+
 function collectSelection() {
-  const additionalIds = new Set(pageData.selection.additionalIds);
-  for (const input of document.querySelectorAll('[name=additional]')) {
-    if (input.checked) additionalIds.add(input.value);
-    else additionalIds.delete(input.value);
-  }
   return {
     primaryId: primary.value,
     priorId: prior.value,
-    additionalIds: [...additionalIds],
+    additionalIds: pageData.selection.additionalIds,
   };
 }
 
@@ -25,10 +31,32 @@ for (const link of document.querySelectorAll('[data-keep-selection]')) {
 }
 
 let suggestionRequest = 0;
+const priorOptions = [...prior.options].slice(1);
+function updatePriorOptions() {
+  const primaryOption = primary.selectedOptions[0];
+  const primaryDate = (primaryOption?.dataset.filedAt || '').slice(0, 10);
+  const selectedPrior = prior.value;
+  const earlierOptions = priorOptions.filter(
+    (option) => {
+      const filedDate = (option.dataset.filedAt || '').slice(0, 10);
+      return primaryDate && filedDate && filedDate < primaryDate &&
+        option.dataset.formType === primaryOption.dataset.formType &&
+        option.dataset.reportDate && primaryOption.dataset.reportDate &&
+        option.dataset.reportDate < primaryOption.dataset.reportDate;
+    },
+  );
+  prior.replaceChildren(prior.options[0], ...earlierOptions);
+  prior.disabled = !primary.value;
+  prior.value = earlierOptions.some((option) => option.value === selectedPrior)
+    ? selectedPrior
+    : '';
+}
+updatePriorOptions();
 primary.addEventListener('change', async () => {
   const request = ++suggestionRequest;
   const primaryId = primary.value;
   prior.value = '';
+  updatePriorOptions();
   status.textContent = '';
   if (!primaryId) return;
   try {
@@ -41,9 +69,23 @@ primary.addEventListener('change', async () => {
       !candidate
     )
       return;
+    const primaryOption = primary.selectedOptions[0];
+    const primaryDate = (primaryOption?.dataset.filedAt || '').slice(0, 10);
+    if (
+      !candidate.filed_at ||
+      !primaryDate ||
+      candidate.filed_at.slice(0, 10) >= primaryDate ||
+      candidate.form_type !== primaryOption.dataset.formType ||
+      !candidate.report_date ||
+      candidate.report_date >= primaryOption.dataset.reportDate
+    )
+      return;
     if (![...prior.options].some((option) => option.value === candidate.id)) {
       const option = document.createElement('option');
       option.value = candidate.id;
+      option.dataset.filedAt = candidate.filed_at;
+      option.dataset.formType = candidate.form_type;
+      option.dataset.reportDate = candidate.report_date;
       option.textContent = `${candidate.form_type} · ${candidate.title} · ${candidate.report_date}`;
       prior.append(option);
     }
@@ -60,21 +102,10 @@ prior.addEventListener('change', () => {
   suggestionRequest += 1;
 });
 
-for (const name of ['form', 'year', 'topic'])
-  document.getElementById(name).value = pageData.filters[name];
-for (const input of document.querySelectorAll('[name=additional]'))
-  input.checked = pageData.selection.additionalIds.includes(input.value);
-
-document.getElementById('filters').addEventListener('submit', (event) => {
-  event.preventDefault();
-  const query = new URLSearchParams(new FormData(event.target));
-  query.set('lang', pageData.lang);
-  query.set('state', JSON.stringify(collectSelection()));
-  location.search = query.toString();
-});
-
 document.getElementById('run').addEventListener('click', async (event) => {
   const button = event.currentTarget;
+  reportOutput.replaceChildren();
+  status.classList.remove('is-loading');
   button.disabled = true;
   try {
     const response = await fetch('/api/report-runs', {
@@ -84,9 +115,37 @@ document.getElementById('run').addEventListener('click', async (event) => {
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error);
-    location.href = `/reports/${result.id}?lang=${pageData.lang}`;
+    showLoading(de ? 'Bericht wird erstellt …' : 'Building report…');
+    const poll = async () => {
+      try {
+        const response = await fetch(`/api/report-runs/${result.id}?status=1`);
+        if (!response.ok) throw new Error();
+        const run = await response.json();
+        if (['queued', 'running'].includes(run.status)) {
+          showLoading(run.stage && run.stage !== run.status
+            ? `${de ? 'Bericht wird erstellt' : 'Building report'}: ${run.stage}`
+            : (de ? 'Bericht wird erstellt …' : 'Building report…'));
+          window.setTimeout(poll, 3000);
+          return;
+        }
+        const rendered = await fetch(`/api/report-runs/${result.id}?render=1&lang=${pageData.lang}`);
+        if (!rendered.ok) throw new Error();
+        const report = await rendered.json();
+        reportOutput.innerHTML = report.html;
+        status.textContent = '';
+        status.classList.remove('is-loading');
+        button.disabled = false;
+      } catch {
+        showLoading(de
+          ? 'Berichtsstatus kann nicht geladen werden. Erneuter Versuch …'
+          : 'Report status is temporarily unavailable. Retrying…');
+        window.setTimeout(poll, 5000);
+      }
+    };
+    window.setTimeout(poll, 1500);
   } catch (error) {
-    status.textContent = error.message;
+    status.textContent = error.message || (de ? 'Bericht konnte nicht gestartet werden.' : 'Could not start the report.');
+    status.classList.remove('is-loading');
     button.disabled = false;
   }
 });

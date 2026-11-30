@@ -741,8 +741,6 @@
         if (!response.ok) throw new Error('Company search failed');
         const result = await response.json();
         lastSearchResult = result;
-        const ids = result.market === 'US' ? result.companies.map(c => c.companyId).filter(Boolean) : [...new Set(result.filings.map(f => f.companyId).filter(Boolean))];
-        if (ids.length === 1) { location.href = `/companies/${ids[0]}?lang=${language}`; return; }
         if (result.market === 'DE') displayGermanResults(result.filings);
         else displayUsResults(result.companies);
         document.getElementById('results-heading').textContent = language === 'de' ? 'Suchergebnisse' : 'Search results';
