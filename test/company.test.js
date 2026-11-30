@@ -283,7 +283,7 @@ test('company/report APIs validate input, preserve manual execution and isolate 
   }
 });
 
-test('filing selections survive pagination and status polling stays bounded', async () => {
+test('primary filing selection survives pagination and status polling stays bounded', async () => {
   const { JSDOM } = require('jsdom'),
     s = openAnalysisStore(':memory:');
   try {
@@ -295,7 +295,8 @@ test('filing selections survive pagination and status polling stays bounded', as
       ),
     };
     s.catalog.saveSearch({ market: 'US', companies: [company] });
-    const id = companyId('US', cik);
+    const id = companyId('US', cik),
+      primaryId = s.catalog.company(id).filings[0].id;
     const server = createServer({
       tls: {},
       allowedHosts: new Set(['localhost']),
@@ -311,71 +312,30 @@ test('filing selections survive pagination and status polling stays bounded', as
     );
     assert.equal(cached.cachedOnly, true);
     assert.equal(cached.companies[0].companyId, id);
-    const first = await req(server, '/companies/' + id),
-      one = new JSDOM(first.body, {
-        url: 'https://localhost/companies/' + id,
-        runScripts: 'outside-only',
-      });
+
+    const state = encodeURIComponent(JSON.stringify({ primaryId, priorId: '', additionalIds: [] }));
+    const response = await req(server, `/companies/${id}?offset=20&state=${state}`);
+    const dom = new JSDOM(response.body, {
+      url: `https://localhost/companies/${id}?offset=20&state=${state}`,
+      runScripts: 'outside-only',
+    });
     try {
-      one.window.eval(one.window.document.querySelector('script').textContent);
-      const d = one.window.document,
-        checkbox = d.querySelector('[name=additional]');
-      checkbox.checked = true;
-      d.getElementById('primary').value = checkbox.value;
-      const link = d.querySelector('[data-keep-selection]');
-      link.addEventListener('click', (e) => e.preventDefault());
-      link.click();
-      const target = new URL(link.href),
-        state = JSON.parse(target.searchParams.get('state'));
-      assert.deepEqual(state.additionalIds, [checkbox.value]);
-      assert.equal(state.primaryId, checkbox.value);
-      assert.ok(target.searchParams.get('offset'));
-      const second = await req(server, target.pathname + target.search),
-        two = new JSDOM(second.body, {
-          url: target.href,
-          runScripts: 'outside-only',
-        });
-      try {
-        let submitted;
-        two.window.fetch = async (_url, options) => {
-          submitted = JSON.parse(options.body);
-          return {
-            ok: false,
-            json: async () => ({ error: 'Fixture captured' }),
-          };
-        };
-        two.window.eval(
-          two.window.document.querySelector('script').textContent,
-        );
-        assert.equal(
-          two.window.document.getElementById('primary').value,
-          checkbox.value,
-        );
-        const next = two.window.document.querySelector('[name=additional]');
-        next.checked = true;
-        two.window.document.getElementById('run').click();
-        await new Promise((resolve) => setImmediate(resolve));
-        assert.deepEqual(
-          new Set(submitted.additionalIds),
-          new Set([checkbox.value, next.value]),
-        );
-        const offPage = two.window.document.querySelector(
-          `[name=additional][value="${checkbox.value}"]`,
-        );
-        assert.ok(
-          offPage,
-          'off-page context stays visible and removable before running',
-        );
-        offPage.checked = false;
-        two.window.document.getElementById('run').click();
-        await new Promise((resolve) => setImmediate(resolve));
-        assert.deepEqual(submitted.additionalIds, [next.value]);
-        assert.equal(s.catalog.company(id).reports.length, 0);
-      } finally {
-        two.window.close();
-      }
+      let submitted;
+      dom.window.fetch = async (_url, options) => {
+        submitted = JSON.parse(options.body);
+        return { ok: false, json: async () => ({ error: 'Fixture captured' }) };
+      };
+      dom.window.eval(dom.window.document.querySelector('script').textContent);
+      const d = dom.window.document;
+      assert.equal(d.querySelector('[name=additional]'), null);
+      assert.equal(d.getElementById('primary').value, primaryId);
+      assert.equal(d.getElementById('run').textContent, 'Confirm selection and run report');
+      d.getElementById('run').click();
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.deepEqual(submitted, { companyId: id, primaryId, priorId: '', additionalIds: [] });
+      assert.equal(s.catalog.company(id).reports.length, 0);
     } finally {
-      one.window.close();
+      dom.window.close();
     }
     const f = s.catalog.company(id).filings[0];
     const run = s.catalog.enqueueReport({ companyId: id, primaryId: f.id });
@@ -390,7 +350,7 @@ test('filing selections survive pagination and status polling stays bounded', as
   }
 });
 
-test('selection state cannot restore arbitrary controls or forge source labels', async () => {
+test('selection state cannot restore removed controls or forge filing labels', async () => {
   const { JSDOM } = require('jsdom');
   const store = openAnalysisStore(':memory:');
   try {
@@ -438,7 +398,7 @@ test('selection state cannot restore arbitrary controls or forge source labels',
     });
     try {
       dom.window.eval(dom.window.document.querySelector('script').textContent);
-      assert.equal(dom.window.document.getElementById('year').value, '2025');
+      assert.equal(dom.window.document.getElementById('year'), null);
       assert.equal(
         dom.window.document.getElementById('primary').value,
         filing.id,
