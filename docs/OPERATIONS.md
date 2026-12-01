@@ -1,87 +1,101 @@
-# Operations
+# Use and operate Zwicky
+
+This guide covers the hosted app, local development, deployment, and data recovery. For system boundaries, see [Architecture](ARCHITECTURE.md).
+
+## Use the app
+
+### Find filings
+
+- **Recent Filings** shows items first discovered in the rolling past 24 hours, with times displayed in U.S. Mountain time. SEC entries are grouped by company; BaFin and ECB notices keep their publisher titles. Filters and pagination use the same time window. Older saved feed items are retained but are not shown in the home feed.
+- **Find company filings** searches U.S. SEC filings or publications in Germany’s official Unternehmensregister. Search saves returned metadata but does not download documents or run analysis. It is a bounded publisher search, not a complete archive: up to five SEC companies with eight recent filings each, or 30 German results on the first page.
+- Search results stay on the results page. Expand a company to inspect and select filings. A company-name link opens its saved page for manual report setup.
+
+### Choose an analysis
+
+Zwicky has two separate workflows:
+
+1. **Analyze selected** runs local passage-level sentiment. English uses FinBERT; German passages are translated locally first. The result reports positive, negative, or neutral sentiment. It is not a bias review, fact check, or score.
+2. **Run report manually** on a company page starts a financial report from cached filings. Choose a primary filing and confirm, replace, or omit a suggested earlier filing. A suggestion appears only when saved filing and period details support comparison. The run retrieves selected documents and may take up to an hour of active processing; queue waiting is separate.
+
+Reports contain **What changed**, **Bias review**, and **Financial risk profile**, with linked source evidence. The company page currently provides report setup; it does not display a complete filing archive, combined assessment, or report history. A saved report has its own report URL.
+
+**All reports remain partial.** Full-document review and table interpretation are not validated, and numeric bias scores are withheld pending complete-coverage validation and approved English/German calibration. A successful run or an empty finding list does not prove neutrality or model quality. Reports are not investment advice.
+
+### German document fallback
+
+Some German register publications require a user to complete registration or a CAPTCHA. If a selected filing cannot be retrieved:
+
+1. Open its linked register publication and download the original document yourself.
+2. Expand **Upload downloaded original** under the error.
+3. Choose PDF, HTML, XML, or TXT (up to 25 MiB), choose the document language, and confirm that it belongs to the publication.
+4. Select **Upload and analyze**. The separate job preserves the original job and reports its result in the same area.
+
+Uploads are staged for processing and removed afterward. They do not add OCR. The upload records the supplied filename and SHA-256; the publication match is not independently verified. A full 25 GiB application quota rejects new uploads.
 
 ## Run locally
 
-Install Node.js 24 LTS (the package minimum is 22.13), npm, Python 3.13, and OpenSSL. From the repository directory:
+Install Node.js 24 LTS (the package minimum is 22.13), npm, Python 3.13, and OpenSSL:
 
-```powershell
+```sh
 npm ci
 npm run dev
 ```
 
-Open `https://localhost:8443` and accept the local self-signed certificate warning. The server listens only on `127.0.0.1`, restarts when loaded JavaScript files change, and stops with Ctrl+C. Check the HTML response with `curl.exe -k https://localhost:8443/` on Windows.
+Open <https://localhost:8443> and accept the self-signed development certificate. The app listens on loopback, watches loaded JavaScript files, and needs no `.env`. It stores development feed history in `data/rss.sqlite` and its generated certificate under ignored `certs/dev/`. Deleting the database erases local feed history.
 
-Development needs no `.env`. It creates a one-year certificate in ignored `certs/dev/` and a database at `data/rss.sqlite`. With the server stopped, delete `certs/dev/` to replace an expired certificate, or delete `data/rss.sqlite` to erase local feed history. To change the port in PowerShell, run `$env:PORT = '8765'` before `npm run dev`.
-
-Install Python worker dependencies with `python3 -m pip install -r requirements-worker.txt` (Windows: `python`). Run **one** scheduler in a second terminal:
+To enable the local worker, install dependencies and run **one** scheduler in another terminal:
 
 ```sh
+python3 -m pip install -r requirements-worker.txt
 python3 src/worker_scheduler.py
 ```
 
-Do not run a separate sentiment worker beside the scheduler. For local report generation, set `REPORT_MODEL_PATH` to the pinned Q4_K_M GGUF and `LLAMA_SERVER` to the pinned llama.cpp server binary. The Docker worker build supplies both. A missing local model produces an explicit unavailable report; it never calls an API. Development sentiment checkpoints use ignored `data/models`; deployed checkpoints are baked into the worker image.
-
-## Using the page
-
-- **Recent Filings** shows documents first discovered in the rolling 24 hours through the current time. The first-discovered timestamp is retained across later collection and feed duplicates. Existing saved rows have no recoverable first-discovery timestamp, so they remain in company history and are excluded from the home feed after migration. Company grouping, source filtering, and numbered pagination operate on this same window; historical date overrides are rejected. Added and publication times display in Mountain time, with unavailable publication times labeled explicitly. Old records are retained.
-- **Find company filings** searches SEC names/tickers/CIKs or the official German register. Searches retain their returned metadata, but never download documents or run models. One matched company opens its permanent company page; ambiguous matches provide company links. Matching saved companies remain searchable when a publisher is unavailable. Existing publisher bounds still apply: up to five SEC companies/eight recent filings each, or 30 first-page German results. The company page accumulates all locally discovered filings across searches and feeds; it is not a complete publisher archive.
-- **Company pages** show the dated combined assessment, saved report history, and all known filings with pagination and type/year/metadata-topic filters. Metadata-only documents are distinguished from downloaded originals and legacy sentiment jobs. No assessment exists until a manual report succeeds far enough to generate one.
-- **Run report manually**: select a primary filing. The app proposes a cached earlier filing only when form and reporting-period metadata support comparison. Confirm, replace, or omit it; select additional same-company filings as context if needed. The explicit confirmation starts a persistent background run, including retrieval. Missing comparison metadata never triggers a publisher history lookup. A run may take an hour; return to its saved progress page later.
-- Reports display **What changed**, **Bias review**, then **Financial risk profile**, without tabs. Source quotes link to original-layout PDF pages or sanitized HTML with evidence highlights and explanations. XML/TXT use escaped text. Unsupported indicators show unavailable. Missing anchors and document/coverage limits are disclosed.
-- Reports and the combined company assessment contain saved **English and German** explanations; source text stays in its original language. Language switching never starts inference and preserves report selections and filters. The home page saves `pageLanguage` when storage is available.
-- Company assessments group dated findings across saved reports, link to contributing reports, and preserve conflicting/historical concerns. They have **no company-wide score**. Later silence does not resolve earlier findings.
-
-The worker rejects mismatched source quotations and malformed outputs. Report output is capped at 4 MiB and company assessments at 1 MiB; exceeding a limit retains the previous validated checkpoint. It checkpoints validated entries and publishes partial results on errors or the one-hour deadline. **All current reports remain partial:** complete-document review and table interpretation have not been validated. Numeric bias scores are withheld pending team-approved English and German calibration examples. A successful extraction, empty finding list, or working queue does not prove neutrality or model quality. Existing `/analysis/{id}` and sentiment JSON endpoints remain available as sentiment, not bias reports.
-
-The collector retains its eight fixed feeds, startup/hourly collection, and saved entries on source failure. Collection, visits, searches, and language switches never run analysis. There is no hosted-model integration or API fallback.
-
-## German document fallbacks
-
-Analysis first tries a verified matching issuer report, then the registry. Automatic issuer coverage currently supports Siemens AG annual statements/consolidated annual reports in verified catalogs, with matching legal entity, fiscal period, report type, and language. It does not substitute group reports for subsidiary filings or exemption notices. Other issuers and uncertain matches use registry retrieval or manual upload.
-
-For a German filing marked unavailable or failed:
-
-1. Open its linked register publication, complete any CAPTCHA yourself, and download the original document.
-2. Expand **Upload downloaded original** beneath that filing's error.
-3. Choose PDF, HTML, XML, or TXT (up to 25 MiB), explicitly select the document language, and confirm that the file belongs to this publication.
-4. Choose **Upload and analyze**. A separate job runs through the existing worker; its results link appears in the same status area. The original job is preserved.
-
-Uploads and inference remain local to the deployed app/worker. Uploaded English documents bypass translation. The result records the registry reference, user-supplied filename and SHA-256, or the actual issuer URL for automatic retrieval. All existing readability/word-count/model limits apply; uploads do not add OCR. Staged uploads count toward the 25 GiB quota and are removed after processing. Upload requests have a two-minute deadline; a full quota rejects new uploads. If upload fails, the chosen file/language are retained in the current page so it can be retried.
-
-Deploy the app and worker release images after this change. The existing shared analysis volume and initialization service are reused; the new metadata table is created automatically without changing existing jobs.
+Do not start a separate sentiment worker beside the scheduler. Report generation additionally needs the pinned Qwen GGUF and `llama.cpp` binary through `REPORT_MODEL_PATH` and `LLAMA_SERVER`. A missing model is reported as unavailable; there is no API fallback. The Docker worker image supplies the models and runtime.
 
 ## Deploy with Docker Compose
 
-1. Install Docker with Compose. Copy `.env.example` to `.env`; set `ALLOWED_HOSTS` to the deployed hostname and `IMAGE_TAG` to a published release tag (for example, `v0.2.2`). Use the actual hostname if deploying elsewhere; comma-separated hostnames are allowed, without schemes or ports. `latest` tracks the newest stable release but is mutable.
-2. Put the deployment certificate in `certs/tls.crt` and its matching private key in `certs/tls.key`. Use a Cloudflare Origin CA or publicly trusted certificate covering the public hostname.
-3. Run:
+1. Install Docker Compose. Copy `.env.example` to `.env`, set `ALLOWED_HOSTS` to the public hostname, and set `IMAGE_TAG` to a version such as `v0.2.2`. `latest` follows the newest stable version tag and is mutable.
+2. Place the deployment certificate and matching key at `certs/tls.crt` and `certs/tls.key`. Use a certificate that covers the public hostname.
+3. Pull and start the services:
 
-   ```powershell
+   ```sh
    docker compose pull
    docker compose up -d
    docker compose ps -a
    docker compose logs --tail=50 plaintext
    ```
 
-4. Configure Cloudflare Access and a Tunnel to `https://127.0.0.1:19283`. Set `originServerName` and `httpHostHeader` to the certificate's public hostname. Keep TLS verification enabled; use `caPool` for a private certificate authority. See [Cloudflare's origin settings](https://developers.cloudflare.com/tunnel/reference/origin-parameters/).
+4. Put Cloudflare Access and a Tunnel in front of `https://127.0.0.1:19283`. Configure the origin name and `httpHostHeader` to match the certificate. Keep TLS verification enabled and keep the origin private; Access cannot protect an independently reachable origin. See [Cloudflare origin settings](https://developers.cloudflare.com/tunnel/reference/origin-parameters/).
 
-Compose publishes only `127.0.0.1:19283`. Keep the origin private; Cloudflare Access cannot protect a separately reachable origin. Keep Rocket Loader from handling the inline script through its `data-cfasync="false"` attribute; do not weaken CSP to admit injected scripts.
+Compose publishes only on loopback. The web container runs as an unprivileged user with a read-only root filesystem, dropped capabilities, 0.25 CPU, 128 MiB memory, and 32 processes. The separate worker has no published port and is limited to 4 CPU, 8 GiB memory, and 64 processes. Keep Rocket Loader from altering the inline app script; do not weaken the content security policy to admit injected scripts.
 
-The app image uses a pinned Node 24 LTS multi-platform digest; the worker uses a pinned Python 3.13 slim digest. `.dockerignore` excludes credentials, certificates, runtime data, and local dependencies from both build contexts. Update these image pins deliberately and rebuild before release.
+The worker image downloads models and builds the local report runtime during image creation. Build disk use is much larger than the quantized runtime model. The running worker is configured offline for inference, but it still retrieves the selected public documents. See [Model notices](MODEL-NOTICES.md) for pinned revisions and licenses.
 
-The one-time `rss-data-init` and `analysis-data-init` services run as root only to set ownership of their named volumes, then exit. The app runs unprivileged with all capabilities dropped. Its limits remain 0.25 CPU, 128 MiB RAM, 32 processes, read-only root filesystem, writable `/data` and `/analysis`, and an 8 MiB restricted `/tmp`. The separate `analysis-worker` has no published ports, a read-only root filesystem, writable `/analysis`, a 256 MiB restricted `/tmp`, 64-process limit, 4 CPU, 8 GiB RAM, and restart policy `unless-stopped`.
+### Configuration
 
-Unexpected job failures show the processing stage and exception type in the UI; the full traceback is written to the worker log. Run `docker compose logs --tail=100 analysis-worker` from the directory containing `compose.yaml`. From another directory, find the container with `docker ps --filter label=com.docker.compose.service=analysis-worker --format '{{.Names}}'`, then run `docker logs --tail=100 <container-name>`. After deploying a worker update, retry the failed filing to capture a fresh error.
+`.env` supplies Compose substitutions; the application does not read it directly.
 
-The worker image downloads the pinned ProsusAI FinBERT and Helsinki-NLP German-to-English translation revisions listed in [Model notices](MODEL-NOTICES.md). It also builds the pinned llama.cpp runtime and converts the pinned Qwen3-4B-Instruct-2507 checkpoint to Q4_K_M GGUF, retaining a SHA-256 manifest. Build disk usage is substantially larger than the quantized runtime model; reserve room for the original checkpoint and intermediate conversion. Build requires access to Hugging Face; the running worker is configured offline and sends no filing text externally. FinBERT's CC BY-NC-SA 4.0 license restricts its use to non-commercial purposes; preserve attribution and license terms from [Model notices](MODEL-NOTICES.md), also copied into the worker image. The translation model's published license is Apache 2.0.
+| Setting | Purpose |
+| --- | --- |
+| `ALLOWED_HOSTS` | Required, comma-separated exact hostnames; no scheme or port |
+| `IMAGE_TAG` | Image release tag; defaults to mutable `latest` |
+| `TLS_KEY_PATH`, `TLS_CERT_PATH` | Required by a direct production start; Compose sets the container paths |
+| `PORT` | Direct start defaults to `8443`; Compose uses `19283` |
+| `RATE_LIMIT` | Defaults to 10 requests per minute per socket source address |
+| `RSS_DB_PATH` | Feed database path; Compose uses `/data/rss.sqlite` |
+| `ANALYSIS_DATA_DIR` | Shared report and sentiment data directory; Compose sets `/analysis` |
 
-`analysis_data` stores the company catalog, jobs, reports, assessments, original documents, anchors, and legacy passage results. The 25 GiB logical cap includes all of these artifacts plus staged uploads. Terminal report payloads and unprotected old originals can be pruned; queued/active report inputs and active jobs are protected. Catalog metadata survives pruning. Removed report payloads show unavailable; removed document views return `410`. Assessments referring to a pruned report are invalidated. A named Docker volume has no portable hard-size limit in this Compose file, so configure a host filesystem/volume quota if a physical cap is required. `docker compose down -v` removes both `rss_data` and `analysis_data`.
+The direct server binds to `0.0.0.0`; development binds to loopback. Forwarded IP headers are ignored, so clients behind one tunnel may share a rate limit. Never commit `.env`, certificates, private keys, models, or runtime data.
 
-Outbound HTTPS to the fixed feeds, SEC data endpoints, and Unternehmensregister is required. SEC requests include `charles.smith26@student.montana.edu` in the User-Agent. Feed history stays in `rss_data` across rebuilds and `docker compose down`; `docker compose down -v` erases it. There is no automatic pruning.
+### Storage and retention
 
-## Backups and restoration
+`rss_data` stores feed history. `analysis_data` stores the company catalog, sentiment jobs, reports, source documents, evidence anchors, and staged uploads. The 25 GiB application quota can prune eligible old report payloads and unprotected originals; active work is protected and catalog metadata remains. A Docker named volume has no hard physical size limit—use a host filesystem or volume quota if one is required.
 
-Reports, original documents, anchors, queues, and feed history live in the `analysis_data` and `rss_data` volumes. Wait for active jobs to finish, stop both services, and write each backup to a new directory under a private, off-host location. Do not use `docker compose down -v`.
+`docker compose down` preserves both volumes. **`docker compose down -v` deletes both.** Keep off-host backups of both before changing hosts or storage.
+
+## Back up and restore
+
+Back up only when no worker is writing to the databases. Use a private, off-host directory. Replace the sample directory in `BACKUP_DIR` with an existing location. These commands stop the app and worker and restart them on exit:
 
 ```sh
 set -eu
@@ -89,99 +103,65 @@ umask 077
 BACKUP_DIR=$(mktemp -d /path/to/private/off-host/zwicky-backup.XXXXXX)
 docker compose stop plaintext analysis-worker
 trap 'docker compose up -d plaintext analysis-worker || true' EXIT
-ANALYSIS_VOLUME=$(docker inspect "$(docker compose ps -aq analysis-worker)" --format '{{range .Mounts}}{{if eq .Destination "/analysis"}}{{.Name}}{{end}}{{end}}')
-RSS_VOLUME=$(docker inspect "$(docker compose ps -aq plaintext)" --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}')
-test -n "$ANALYSIS_VOLUME"
-test -n "$RSS_VOLUME"
-docker run --rm -v "$ANALYSIS_VOLUME:/data:ro" --entrypoint tar project1-app -czf - -C /data . > "$BACKUP_DIR/analysis-data.tar.gz"
-docker run --rm -v "$RSS_VOLUME:/data:ro" --entrypoint tar project1-app -czf - -C /data . > "$BACKUP_DIR/rss-data.tar.gz"
+docker compose run --rm --no-deps --entrypoint tar plaintext -czf - -C /analysis . > "$BACKUP_DIR/analysis-data.tar.gz"
+docker compose run --rm --no-deps --entrypoint tar plaintext -czf - -C /data . > "$BACKUP_DIR/rss-data.tar.gz"
 (cd "$BACKUP_DIR" && sha256sum analysis-data.tar.gz rss-data.tar.gz > SHA256SUMS)
 docker compose up -d plaintext analysis-worker
 trap - EXIT
 echo "$BACKUP_DIR"
 ```
 
-For recovery, set `BACKUP_DIR` to the selected backup directory. Run from the Compose directory, verify the checksums, and restore into **new** volumes so the original data remains available for rollback:
+For recovery, verify the checksums and restore to a **new Compose project** so the original volumes remain available for rollback. Run from the directory containing `compose.yaml`; set `BACKUP_DIR` to the selected backup directory:
 
 ```sh
 set -eu
 (cd "$BACKUP_DIR" && sha256sum -c SHA256SUMS)
 RECOVERY_PROJECT="zwicky-recovery-$(date -u +%Y%m%d%H%M%S)"
-ANALYSIS_VOLUME="${RECOVERY_PROJECT}_analysis_data"
-RSS_VOLUME="${RECOVERY_PROJECT}_rss_data"
 EXISTING_VOLUMES=$(docker volume ls --filter "name=$RECOVERY_PROJECT" --format '{{.Name}}')
 test -z "$EXISTING_VOLUMES"
-docker compose -p "$RECOVERY_PROJECT" create --no-build
-docker run --rm -i --user 0:0 -v "$ANALYSIS_VOLUME:/data" --entrypoint tar project1-app -xzpf - -C /data < "$BACKUP_DIR/analysis-data.tar.gz"
-docker run --rm -i --user 0:0 -v "$RSS_VOLUME:/data" --entrypoint tar project1-app -xzpf - -C /data < "$BACKUP_DIR/rss-data.tar.gz"
-docker compose stop plaintext analysis-worker
+docker compose -p "$RECOVERY_PROJECT" run --rm --no-deps --user 0:0 --entrypoint tar plaintext -xzpf - -C /analysis < "$BACKUP_DIR/analysis-data.tar.gz"
+docker compose -p "$RECOVERY_PROJECT" run --rm --no-deps --user 0:0 --entrypoint tar plaintext -xzpf - -C /data < "$BACKUP_DIR/rss-data.tar.gz"
 docker compose -p "$RECOVERY_PROJECT" up -d --no-build
 echo "$RECOVERY_PROJECT"
 ```
 
-Keep using `-p "$RECOVERY_PROJECT"` for subsequent Compose operations. Verify saved report, sentiment, and document links after startup before retiring the previous project. This procedure has not yet been exercised against the deployment host.
+Keep using `-p "$RECOVERY_PROJECT"` for recovery checks. Verify report, sentiment, and document links before retiring the original project. This procedure has not been exercised against the deployment host.
 
-## Demonstration runbook
+## Documentation and releases
 
-**Release gate:** No exact English/German filing IDs or saved-report URLs are recorded here yet. Do not treat the demo as prepared until both documents have completed the local sentiment and report pipelines and their exact metadata and links are captured in private deployment notes (never in Git).
+The [documentation site](https://423f26.github.io/project1/) is built from Markdown in the repository root by Jekyll on pushes to `main`. Check the **pages build and deployment** workflow in GitHub Actions if the site does not update. The web app and documentation site are separate; the site is English-only.
 
-1. Start the existing Compose project and confirm `plaintext` and `analysis-worker` are healthy; verify both saved reports open after a controlled restart.
-2. Open each recorded company page and choose the saved report entry. Do not press **Run report**; the reports must already be processed.
-3. Present the English original, then the German original; switch the report language between English and Deutsch without starting a job.
-4. Open at least one source quotation in each report and verify the evidence viewer shows the original-language document and linked passage.
-5. If the app is unavailable, use a backup whose restoration has already been verified. Do not retrieve or reanalyze source documents during the presentation.
+Run the checks before publishing:
 
-Reports remain partial, table interpretation is unvalidated, and numeric bias scores are withheld. If any saved report or evidence link is unavailable, stop the demonstration rather than presenting an unverified analysis.
+```sh
+npm test
+git diff --check
+docker compose config
+```
 
-## Documentation website
+Automated tests check code behavior; they do not establish financial-review accuracy, model quality, or deployment performance.
+For UI changes, also check English and German, retained selections, keyboard focus, 320px reflow, populated and empty feeds, and PDF/HTML evidence navigation.
 
-[Read the documentation](https://423f26.github.io/project1/) on GitHub Pages. GitHub builds it from `main` and the repository root using Jekyll. Every push to `main` triggers publishing; changes appear after the build and deployment finish, usually within a few minutes, rather than instantly. Uncommitted changes and other branches do not update the site.
+Every push to `main` publishes app and worker images tagged with the commit SHA. A stable `v*` tag runs tests, publishes version-tagged images and `latest`, and creates a GitHub Release. The images are:
 
-Edit the existing Markdown files; do not maintain separate website copies. README is the landing page and first navigation link. Sidebar labels and browser titles use filenames without extensions; document headings stay unchanged. Files are grouped by repository folder, with all folders expanded. The desktop sidebar stays visible while scrolling; on narrow screens, a sticky Menu button opens it. Agile records remain on GitHub. Source-code links also open GitHub because application files are excluded from the site.
+- `ghcr.io/423f26/project1-app`
+- `ghcr.io/423f26/project1-analysis-worker`
 
-The layout lives in `_layouts/default.html`, folder navigation in `_includes/docs-tree.html`, styles in `assets/docs.css`, and publishing configuration in `_config.yml`. The header reads “Project #1 Documentation”; the repository link is in the bottom-right footer. In repository **Settings → Pages**, keep **Deploy from a branch**, **main**, and **/(root)** selected, with no custom domain. Check the **pages build and deployment** run in **Actions** if an update fails. The documentation site is English; the webapp's language toggle is separate.
+For unauthenticated deployment, make both GitHub Container Registry packages public. Otherwise authenticate the deployment host to GHCR.
 
-## Configuration
+## Validation still required
 
-`.env` supplies Compose substitutions; the app does not load it directly. Compose sets `ALLOWED_HOSTS`, the two TLS paths, and a fixed `ANALYSIS_DATA_DIR` for the shared analysis volume.
+The deployment host and target hardware remain the acceptance environment. Before describing reports as reliable or enabling scores, maintainers must:
 
-| Process setting | Direct start (`npm start`) | Development (`npm run dev`) |
-| --- | --- | --- |
-| `ALLOWED_HOSTS` | Required exact hostname list | Fixed: `localhost`, `127.0.0.1` |
-| `TLS_KEY_PATH`, `TLS_CERT_PATH` | Required readable files | Generated in `certs/dev/` |
-| `PORT` | Default 8443; Docker image sets 19283 | Default 8443 |
-| `RATE_LIMIT` | Default 10 requests/minute per socket source address | Fixed at 10 |
-| `RSS_DB_PATH` | Default `/data/rss.sqlite`; parent directory must exist | Fixed at `data/rss.sqlite` |
+- Review representative English and German filings, including conflicting periods, incomplete pages, tables, unsupported claims, and adversarial source text.
+- Measure citation validity, coverage detection, translation and explanation quality, memory, latency, and recovery under the configured 4 CPU / 8 GiB worker limits.
+- Approve reviewed calibration examples and complete-document coverage before showing any numeric bias score.
 
-For Docker overrides, edit the service's `environment` in [compose.yaml](https://github.com/423F26/project1/blob/main/compose.yaml); a port change must also update both sides of its port mapping. The direct server binds to `0.0.0.0`; development binds to loopback. Forwarded IP headers are ignored, so tunnel users may share a rate limit. See [Architecture](ARCHITECTURE.md) for request checks.
+The benchmark writes reports and refreshes company data. **Never run it against the live analysis volume.** Use a disposable copy of `analysis_data`, stop the scheduler for that copy, and run it in a worker container with that copy mounted at `/analysis`, for example:
 
-Never commit `.env`, certificates, private keys, or runtime data.
+```sh
+python src/benchmark_reports.py --disposable --primary PRIMARY_ID --output /analysis/benchmark-one-filing.json
+python src/benchmark_reports.py --disposable --primary PRIMARY_ID --prior PRIOR_ID --output /analysis/benchmark-comparison.json
+```
 
-## Checks and releases
-
-Run `npm test` and `git diff --check`; the test command selects `python3` on POSIX and `python` on Windows. Run `docker compose config` after Compose changes. UI checks cover English/German, retained inputs, keyboard focus, 320px reflow, empty/populated feeds, cached comparison proposals, and PDF/HTML evidence navigation.
-
-### Docker releases
-
-Every push to `main` runs the tests and publishes both images to `ghcr.io/423f26/project1-app` and `ghcr.io/423f26/project1-analysis-worker`, tagged `sha-<short-SHA>`. Pushing a stable version tag (for example, `v0.2.2`) runs the same builds with the version tag and `latest`, then creates a GitHub Release with generated notes. On first publish, make both GitHub Container Registry packages public for unauthenticated deployment; otherwise configure the deployment host to authenticate to GHCR. Set `IMAGE_TAG` in `.env` to a release tag to pin deployments, then run `docker compose pull` and `docker compose up -d`.
-
-### Local model acceptance and benchmarks
-
-Software tests use controlled source/model fixtures. They do not establish financial-review accuracy. Before enabling scores, humans must approve reviewed English and German examples covering the documented score cases, misleading claims explained elsewhere, non-bias sentiment, contradictory periods, unsupported claims, risk indicators, incomplete tables/pages, and adversarial instructions. Check both saved explanation languages against original evidence. Keep scores withheld until that review and complete-coverage validation are approved; do not enable scores through an unreviewed environment flag.
-
-The benchmark writes a real report, refreshes the company assessment, and uses normal quota pruning in the database named by `ANALYSIS_DB_PATH`. **Never benchmark against the live analysis volume.** Run only against a disposable copy, with the scheduler stopped and no app instance writing to that copy.
-
-1. Build the worker and collect/cache the selected filing metadata using normal search. Obtain filing IDs from the company JSON endpoint.
-2. Prepare a disposable copy of the `analysis_data` volume and run the worker with that copy mounted at `/analysis`.
-3. Run one primary filing per document, using a new output filename each time, or add `--prior PRIOR_ID` to benchmark a pair:
-
-   ```sh
-   python src/benchmark_reports.py --disposable --primary PRIMARY_ID --output /analysis/benchmark-en.json
-   python src/benchmark_reports.py --disposable --primary PRIMARY_ID --output /analysis/benchmark-de.json
-   ```
-
-4. Inspect elapsed time, child peak memory, coverage/rejections, status, stored evidence, and both languages. Target: at most 3600 seconds of active processing within 8 GiB / 4 CPU. Queue waiting is excluded. A partial report alone is not a quality pass.
-
-Implementation-environment validation on November 29, 2026: automated Node/Python checks passed. Docker was unavailable, and the local memory limit prevented a run with the configured report runtime. **English/German report benchmarks, model quality, and deployment remain unverified.** Do not read fixture tests as completion of these checks.
-
-The project version is **0.2.2**. Keep package manifests and collector User-Agent synchronized when releasing. Human maintainers own the [Agile records](https://github.com/423F26/project1/tree/main/docs/agile); agents leave them untouched.
+Choose a new output filename each run. A partial report is not a quality pass.

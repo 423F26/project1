@@ -5,22 +5,27 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="{{ site.description | escape }}">
   {% assign filename = page.path | split: '/' | last | remove: '.md' %}
-  <title>{{ filename | escape }} · {{ site.title | escape }}</title>
+  <title>{{ page.title | default: filename | escape }} · {{ site.title | escape }}</title>
   <link rel="stylesheet" href="{{ '/assets/docs.css' | relative_url }}?v={{ site.github.build_revision }}">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to main content</a>
-  <header class="shell">
-    <a class="site-title" href="{{ '/' | relative_url }}">Project #1 Documentation</a>
+  <header class="shell site-header">
+    <div class="brand-lockup">
+      <a class="site-title" href="{{ '/' | relative_url }}">Zwicky</a>
+      <span class="site-label">Documentation</span>
+    </div>
+    <a class="app-link" href="https://esof423.csit.help">Open the web app <span aria-hidden="true">↗</span></a>
   </header>
   <div class="shell reading-layout">
     <aside class="sidebar" data-open="false">
-      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="documentation-nav">Menu</button>
+      <p class="nav-heading">Guides</p>
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="documentation-nav">Browse documentation</button>
       <nav id="documentation-nav" aria-label="Documentation">
       {% assign documents = site.pages | sort: 'path' %}
       {% for document in documents %}
         {% if document.path == 'README.md' %}
-          <a href="{{ document.url | relative_url }}"{% if document.url == page.url %} aria-current="page"{% endif %}>README</a>
+          <a href="{{ document.url | relative_url }}"{% if document.url == page.url %} aria-current="page"{% endif %}>Start here</a>
         {% endif %}
       {% endfor %}
       {% include docs-tree.html prefix='' %}
@@ -30,11 +35,15 @@
       <article>{{ content }}</article>
     </main>
   </div>
-  <footer class="shell site-footer"><a href="https://github.com/{{ site.repository }}">GitHub repository</a></footer>
+  <footer class="shell site-footer">
+    <span>Product, architecture, and operating guides</span>
+    <a href="https://github.com/{{ site.repository }}">GitHub repository <span aria-hidden="true">↗</span></a>
+  </footer>
   <noscript><style>.sidebar nav { display: block; } .menu-toggle { display: none; }</style></noscript>
   <script>
     const sidebar = document.querySelector('.sidebar');
     const menu = sidebar.querySelector('.menu-toggle');
+    document.querySelectorAll('article pre, article table').forEach(element => { element.tabIndex = 0; });
     function closeMenu() {
       sidebar.dataset.open = 'false';
       menu.setAttribute('aria-expanded', 'false');

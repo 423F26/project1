@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 460" role="img" aria-labelledby="title description">
+  <title id="title">Reading financial filings with source evidence</title>
+  <desc id="description">A simple illustration of a filing page with a highlighted passage connected to an enlarged excerpt.</desc>
+  <rect width="1200" height="460" rx="16" fill="#101214"/>
+
+  <rect x="236" y="48" width="430" height="364" rx="8" fill="#34373B"/>
+  <rect x="218" y="62" width="430" height="364" rx="8" fill="#EEEAE3"/>
+  <rect x="268" y="106" width="220" height="13" rx="2" fill="#34373B"/>
+  <rect x="268" y="137" width="318" height="6" rx="2" fill="#B8B8B5"/>
+  <rect x="268" y="153" width="287" height="6" rx="2" fill="#B8B8B5"/>
+  <rect x="268" y="169" width="302" height="6" rx="2" fill="#B8B8B5"/>
+  <rect x="258" y="198" width="337" height="38" rx="4" fill="#BFD8ED"/>
+  <rect x="268" y="207" width="297" height="6" rx="2" fill="#34373B"/>
+  <rect x="268" y="222" width="268" height="6" rx="2" fill="#34373B"/>
+  <rect x="268" y="256" width="306" height="6" rx="2" fill="#B8B8B5"/>
+  <rect x="268" y="272" width="282" height="6" rx="2" fill="#B8B8B5"/>
+  <rect x="268" y="288" width="314" height="6" rx="2" fill="#B8B8B5"/>
+  <rect x="268" y="320" width="294" height="6" rx="2" fill="#B8B8B5"/>
+  <rect x="268" y="336" width="240" height="6" rx="2" fill="#B8B8B5"/>
+
+  <path d="M595 218 C666 218 675 174 735 174" fill="none" stroke="#BFD8ED" stroke-width="2"/>
+  <circle cx="595" cy="218" r="5" fill="#BFD8ED"/>
+  <circle cx="735" cy="174" r="5" fill="#BFD8ED"/>
+
+  <rect x="735" y="112" width="288" height="168" rx="8" fill="#000000" stroke="#777777" stroke-width="2"/>
+  <rect x="771" y="150" width="212" height="7" rx="2" fill="#B8B8B5"/>
+  <rect x="771" y="169" width="226" height="7" rx="2" fill="#B8B8B5"/>
+  <rect x="761" y="194" width="236" height="34" rx="4" fill="#BFD8ED"/>
+  <rect x="771" y="207" width="202" height="7" rx="2" fill="#34373B"/>
+  <rect x="771" y="246" width="172" height="7" rx="2" fill="#B8B8B5"/>
+</svg>

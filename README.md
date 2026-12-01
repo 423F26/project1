@@ -1,35 +1,57 @@
 # Zwicky
-> Group 1, ESOF423, Fall 2026 · Professor Daniel DeFrance · Montana State University
 
-Search U.S. SEC filings or German Unternehmensregister publications, then open a company's permanent page to review all locally known filings and saved reports. The home feed shows SEC, BaFin, and ECB updates first discovered in the rolling past 24 hours (U.S. Mountain time). Manually select cached filings for local bilingual reports covering changes, potential bias, and disclosed financial risks, with linked PDF/HTML source evidence. Local passage sentiment remains separate from bias. Reports are currently partial and numeric bias scores stay withheld pending reviewed calibration and complete-coverage validation. No hosted model or automatic analysis is used.
+> Search public-company filings and explore locally generated, evidence-linked financial reviews.
 
-[Web app](https://esof423.csit.help)
+[Open the web app](https://esof423.csit.help) · [Read the documentation](https://423f26.github.io/project1/)
 
-[Documentation website](https://423f26.github.io/project1/)
+[![Tests](https://github.com/423F26/project1/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/423F26/project1/actions/workflows/tests.yml)
+[![Latest release](https://img.shields.io/github/v/release/423F26/project1?display_name=tag&label=release)](https://github.com/423F26/project1/releases)
+[![Documentation](https://img.shields.io/badge/docs-GitHub%20Pages-222222?logo=githubpages&logoColor=white)](https://423f26.github.io/project1/)
+[![Container images](https://img.shields.io/badge/images-GHCR-2496ED?logo=docker&logoColor=white)](docs/OPERATIONS.md#documentation-and-releases)
 
-## Project Authors
+![Editorial illustration of a financial filing page with one highlighted source passage connected to its excerpt; this is not an app screenshot.](assets/zwicky-evidence.svg)
+
+## What you can do
+
+- Follow recent updates from the SEC, BaFin, and the European Central Bank.
+- Search SEC filings in the United States or publications in Germany’s official Unternehmensregister.
+- Select filings for local passage-level sentiment analysis, or open a company page to start a separate report manually.
+- Read reports in English or German and follow quoted evidence to the saved source document.
+
+> **Important limits:** Reports are experimental and partial. Complete-document and table coverage have not been validated, so numeric bias scores are withheld. Sentiment is not a measure of bias, accuracy, or investment quality. Zwicky is not investment advice.
+
+Zwicky runs its analysis models locally; filing text is not sent to a hosted AI service. The app still retrieves public filings and feeds from their publishers. FinBERT, one included sentiment model, is licensed for non-commercial use only; see [Model notices](docs/MODEL-NOTICES.md) before deployment.
+
+## Run locally
+
+Install Node.js 24 LTS (the package minimum is 22.13), npm, Python 3.13, and OpenSSL:
+
+```sh
+npm ci
+npm run dev
+```
+
+Open <https://localhost:8443> and accept the development certificate warning. The development server creates its own certificate and needs no `.env` file.
+
+To enable local analysis, install the Python worker dependencies and start one scheduler in a second terminal:
+
+```sh
+python3 -m pip install -r requirements-worker.txt
+python3 src/worker_scheduler.py
+```
+
+The worker image supplies the sentiment models. Local report generation also needs the pinned Qwen model and `llama.cpp`; see [Operations](docs/OPERATIONS.md). Missing models are reported as unavailable—there is no hosted-model fallback.
+
+## Project documentation
+
+- [Using and operating Zwicky](docs/OPERATIONS.md) — search, local setup, deployment, backups, and release checks.
+- [System architecture](docs/ARCHITECTURE.md) — services, data flow, security boundaries, and API routes.
+- [Financial bias review method](docs/BIAS.md) — the review rules and score design, including current limits.
+- [Model and software notices](docs/MODEL-NOTICES.md) — model provenance and distribution licenses.
+
+## Project team
 
 - [oogwaysprophecy732](https://github.com/oogwaysprophecy732)
 - [chropic](https://github.com/chropic)
 
-## Navigation
-
-[Agile Documentation](https://github.com/423F26/project1/tree/main/docs/agile)
-
-[Operations](docs/OPERATIONS.md)
-
-[Architecture](docs/ARCHITECTURE.md)
-
-[Agents](AGENTS.md)
-
-[Design language](docs/agents/DESIGN.md)
-
-[Bias analysis specification](docs/BIAS.md)
-
-## Local Deployment & Security
-
-Install Node.js 22.13+, npm, and OpenSSL. Run `npm ci` and `npm run dev`. Open `https://localhost:8443`. See [Operations](docs/OPERATIONS.md) for setup and configuration.
-
-With Docker Compose, HTTPS is published at `127.0.0.1:19283`.
-
-The web container runs unprivileged with all Linux capabilities dropped. Its limits remain 0.25 CPU, 128 MiB memory, and 32 processes. A separate local inference scheduler is capped at 4 CPU, 8 GiB memory, and 64 processes. It serializes pinned Qwen3 4B report inference through llama.cpp and the separate FinBERT sentiment/translation pipeline. FinBERT retains its non-commercial license. Analysis artifacts share a 25 GiB application quota that protects active inputs and prunes eligible old outputs; see [Operations](docs/OPERATIONS.md).
+Group 1 · ESOF423 · Fall 2026 · Montana State University

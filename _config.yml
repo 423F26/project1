@@ -1,5 +1,5 @@
-title: "Project #1 Documentation"
-description: Project guides and contributor documentation
+title: Zwicky documentation
+description: Product, architecture, and operating guides for Zwicky.
 url: https://423F26.github.io
 baseurl: /project1
 repository: 423F26/project1
@@ -23,6 +23,9 @@ exclude:
   - public
   - test
   - docs/agile
+  - docs/user_tests
+  - docs/agents
+  - docs/PORTFOLIO.md
   - node_modules
   - data
   - certs

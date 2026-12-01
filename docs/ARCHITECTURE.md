@@ -1,78 +1,89 @@
-# Architecture
+# System architecture
 
-Follow the [Repository guide](../AGENTS.md), [Design](agents/DESIGN.md), and [Ponytail](agents/PONYTAIL.md).
+Zwicky separates the public web interface from local analysis workers. Searches and report creation are explicit user actions; visiting a page, collecting feeds, or changing language does not start a model.
 
-## Services and ownership
+## A request, end to end
 
-Visitor → Cloudflare Access → Cloudflare Tunnel → `127.0.0.1:19283` → Node HTTPS service. The web container retains its 0.25 CPU / 128 MiB limit. One separate Python scheduler serializes sentiment and report subprocesses within **4 CPU / 8 GiB**, without published worker ports. Each subprocess releases its models before another job starts. German sentiment translation finishes and unloads before FinBERT classification. Report inference uses a temporary loopback-only llama.cpp server and never calls a hosted model.
+```text
+Browser → HTTPS web service → saved filing catalog
+                         ↘ one local worker queue → local models
+```
 
-- `src/server.js`: host/method/body checks, existing feed/search/sentiment APIs, HTML rendering.
-- `src/rss.js`: eight fixed feeds collected at startup and hourly; saved history survives source failures.
-- `src/company-store.js`: durable company identity, filing metadata, cached comparison proposals, manual report creation.
-- `src/company-pages.js`: company/report pages, bounded JSON endpoints, isolated document delivery.
-- `src/analysis-store.js` and `src/analysis-schema.sql`: shared SQLite schema and legacy jobs.
-- `src/worker_scheduler.py`: one queue owner; subprocess deadlines and recovery.
-- `src/analysis_worker.py`: bounded publisher retrieval, uploads, translation, sentiment.
-- `src/report_worker.py`: local reports, exact quotation validation, coverage, assessment synthesis, shared quota pruning.
-- `public/index.html`, `public/company.js`, `public/company.css`, and `public/viewer.js`: bilingual controls, page styling, and PDF/HTML evidence navigation. Company styles/scripts are inlined; styling makes no new requests.
+In the hosted deployment, Cloudflare Access and a Tunnel sit in front of the HTTPS service. Docker publishes the service only on `127.0.0.1:19283`; the analysis worker has no published port.
 
-## Company identity and cached history
+1. The home page collects eight fixed SEC, BaFin, and ECB feeds at startup and hourly. The feed shows items first discovered in the past 24 hours.
+2. A person searches SEC filings or German Unternehmensregister publications. Search saves the returned metadata but does not download documents or run a model.
+3. The person can select filings for local sentiment analysis, or open a company page and manually start a separate financial report.
+4. The worker retrieves and extracts selected documents, validates report evidence, and saves the result and provenance in the analysis catalog.
+5. A report links to its source evidence in the self-hosted PDF/HTML viewer. XML and text are displayed as escaped text.
 
-SEC companies use padded CIKs. Feed grouping uses CIK when the filing URL supplies it; unidentified source entries do not create guessed companies. German companies use the exact NFC-normalized registry company description; there is no fuzzy entity matching. Different registry descriptions remain separate until the publisher provides a stronger identity contract.
+The company page is currently a **manual report setup page**. It does not render the full filing archive, combined assessment, or report history. The catalog is a local record of items Zwicky has encountered, not a complete publisher archive.
 
-The analysis database retains companies, filing metadata, report runs, assessments, and downloaded-document metadata. SEC filings deduplicate by CIK/accession; German filings deduplicate by validated registry URL. The RSS database remains independently persistent. Saved SEC feed entries are imported into the catalog at web startup and on collection. Searches retain their returned metadata without downloading documents or starting models. A unique search company opens its history page; ambiguous searches present company links. Source failures can return matching saved companies.
+## Service boundaries
 
-Existing U.S. sentiment jobs are imported using CIK. German legacy jobs lack company identity and are attached only when a later saved search has the exact publication URL. No identity is inferred from a report title. Existing job URLs and stored JSON remain supported. Job links are derived from current jobs when reading a company page; catalog backfills only add missing records. Metadata retention is distinct from artifact retention.
-
-## Request contracts
-
-Existing APIs remain available except that home-feed date overrides now return `400`:
-
-| Route | Contract |
+| Component | Responsibility |
 | --- | --- |
-| `GET /` | First page of the rolling 24-hour feed |
-| `GET /api/filings?source=&secOffset=&otherOffset=` | Rolling 24-hour saved feed page; publisher filter and bounded cursors |
-| `GET /api/company-filings?market=&company=&formType=&year=` | Existing bounded publisher search plus retained company choices |
-| `POST /api/analysis-jobs`, `GET /api/analysis-jobs?ids=...`, `GET /api/analysis-jobs/{id}` | Existing selected-filing sentiment jobs |
-| `POST /api/analysis-jobs/{id}/upload` | Existing bounded German original upload |
-| `GET /analysis/{id}` | Existing sentiment details, explicitly separate from bias |
-| `GET /companies/{companyId}` | Company identity and manual report setup using cached filings; assessment, report history, and the full filing list are not rendered here |
-| `GET /api/companies/{companyId}` | Same saved company data as JSON |
-| `GET /api/company-filings/{filingId}/prior` | Earlier cached filing with the same form and a known earlier reporting period; no retrieval |
-| `POST /api/report-runs` | `{companyId, primaryId, priorId?, additionalIds?}`; 1–40 cached filings from one company; returns `202 {id,status}` |
-| `GET /reports/{id}`, `GET /api/report-runs/{id}` | Saved report/progress, in HTML or JSON; `?status=1` returns only bounded progress metadata |
-| `GET /documents/{filingId}?report={id}&anchor={anchor}` | Original-layout document viewer and linked explanations |
-| `GET /documents/{filingId}/source` | Stored PDF or sanitized HTML/escaped text; never a caller-supplied path |
-| `GET /viewer-assets/pdf.mjs`, `GET /viewer-assets/pdf.worker.mjs` | Two fixed self-hosted PDF.js assets |
+| `src/server.js` | HTTPS requests, security checks, home feed, search, and legacy sentiment API |
+| `src/rss.js` | Eight fixed publisher feeds; saved feed history survives source failures |
+| `src/company-search.js` | Bounded SEC and Unternehmensregister searches |
+| `src/company-store.js` | Company and filing metadata, report creation, and cached comparison choices |
+| `src/company-pages.js` | Company/report pages, JSON endpoints, and isolated source-document delivery |
+| `src/analysis-store.js`, `src/analysis-schema.sql` | Persistent analysis catalog, queue, reports, and legacy sentiment jobs |
+| `src/worker_scheduler.py` | Single queue owner, subprocess limits, deadlines, and restart recovery |
+| `src/analysis_worker.py` | Document retrieval, uploads, German translation, and passage sentiment |
+| `src/report_worker.py` | Local report generation, evidence validation, and artifact retention |
+| `public/` | Bilingual search UI, company controls, styling, and evidence viewer |
 
-Company-page selection state contains only same-company filing IDs, resolved and labeled from the saved catalog. Selections from other pages remain visible and removable beside the report controls. Filter values remain in their query parameters; stale state cannot override them. Comparison suggestions cannot overwrite a newer primary or manual comparison choice.
+The feed database and analysis database are separate. SEC filing identity uses CIK and accession; German filings use validated registry URLs. German company identity uses the exact normalized registry description—Zwicky does not guess fuzzy matches. Publisher failures can fall back to matching saved company metadata.
 
-Company listing filters are `form` (existing form groups or an exact source form), `year`, `topic` (existing metadata topic choices), `offset` (20 filings/page), and `reportOffset` (20 reports/page). `lang=en|de` selects saved explanation language. Form/year/topic filtering never changes the home feed's date boundary.
+## Repository layout
 
-The home feed filters on persistent **first-fetched timestamps** using the rolling interval from now minus 24 hours through now. First discovery is set once per canonical document link and survives repeat scrapes and duplicate feed sources; existing rows migrate with a null first-fetched timestamp and are excluded from the home feed. Filtering precedes company grouping, counts, and pagination, so collapsed filings cannot include older documents. History is not deleted. Added and publication times display in Mountain time; unknown publication time is labeled unavailable. Historical date overrides remain rejected.
+| Path | Contents |
+| --- | --- |
+| `src/` | Server, storage, search, and worker code |
+| `public/` | Browser interface and evidence viewer |
+| `test/` | Node.js and Python checks |
+| `docs/` | Product, architecture, operations, and model guides |
+| `docs/agents/` | Internal design and contributor guidance |
+| `docs/agile/`, `docs/user_tests/` | Human-maintained project records |
+| `_includes/`, `_layouts/`, `assets/` | Jekyll documentation-site components |
+| `.github/workflows/` | Test and image-release automation |
+
+Container definitions, package manifests, and Jekyll configuration stay at the repository root because Docker, npm, and GitHub Pages discover them there. The application, interface, tests, and documentation are already grouped by purpose; moving those files would add path changes without improving the working layout.
+
+## Main request routes
+
+| Route | Purpose |
+| --- | --- |
+| `GET /` | Recent feed and search interface |
+| `GET /api/filings` | Filtered, paginated rolling 24-hour feed |
+| `GET /api/company-filings` | Bounded search by market, company, type, and year |
+| `POST /api/analysis-jobs` | Queue selected-filing sentiment jobs |
+| `GET /api/analysis-jobs` and `GET /analysis/{id}` | Sentiment status and result |
+| `POST /api/report-runs` | Start a report from cached filings for one company |
+| `GET /companies/{id}` | Manual report setup using cached filings |
+| `GET /reports/{id}` | Saved report and progress |
+| `GET /documents/{filingId}` | Evidence viewer for a saved source document |
+| `GET /documents/{filingId}/source` | Stored PDF or sanitized HTML/escaped text |
+
+Home-feed date overrides are rejected. Search results, cached filings, and sentiment remain distinct from report findings; sentiment is never substituted for bias analysis.
 
 ## Reports and evidence
 
-Report creation is manual. The user confirms a primary filing, optional proposed cached prior filing, and optional additional context filings. Prior candidates must have the same form, a known earlier reporting period, and an earlier filing date. German metadata receives a comparison period only when an explicit supported date is present. Missing comparable metadata yields no proposal. SEC index pages must identify a unique matching primary document. Inline XBRL viewer links are resolved to the underlying document, still restricted to the selected accession.
+Report creation is manual. The user chooses a primary filing and may confirm a proposed prior filing or add context filings from the same company. Comparison is suggested only when saved form, date, and reporting-period metadata support it; Zwicky does not fetch publisher history to fill gaps.
 
-Reports follow [BIAS.md](BIAS.md): what changed, bias review, financial risk profile. Bounded section reviews produce bilingual entries with exact original-source quotes. Reconciliation checks relevant other sections for explanations; comparison checks use both selected periods. The worker rejects unknown anchors, nonmatching quotations, invalid categories/ratings, missing languages/units/periods, unsupported figures, and invalid numeric changes. Calculated changes bind before/after values to the selected prior/current filings and use decimal arithmetic. Amounts must retain their adjacent source units and cited periods. Partial numbers, lost signs/scales, and ambiguous number separators are rejected; ambiguous formatted amounts remain quoted without a calculated delta. Numerical changes and the documented score formula are implemented in code, independently of generated prose. Sentiment is never substituted for bias.
+The local Qwen model drafts reports with three sections: **What changed**, **Bias review**, and **Financial risk profile**. The worker checks quotes, document anchors, units, periods, and calculated changes against saved evidence. Reports are persisted and can be opened at their report URL.
 
-The worker checkpoints validated entries, with a 4 MiB report-output ceiling and a 1 MiB assessment ceiling. Before reconciliation, candidate findings remain potential concerns. Progress polling reads metadata only, without reloading growing report payloads. Unavailable sources, invalid output, timeouts, and missing model installation produce explicit partial/unavailable states. The deadline is one hour of active processing including retrieval and company synthesis; queue waiting is separate. Restart recovery requeues interrupted work. Company synthesis processes saved reports incrementally, cites contributing report IDs and dates, groups concerns, and must not treat later silence as resolution. It has no company score.
+**Current limit:** Full-document review and table interpretation are not validated. Reports therefore remain partial and numeric bias scores stay hidden until complete-coverage checks and English/German human calibration are approved. See the [review method](BIAS.md). No company-wide score is produced.
 
-**Current coverage ceiling:** table interpretation and complete-document review have not been validated. Reports therefore remain partial and the numeric score stays withheld. The calculation function requires complete coverage and calibration approval; neither is inferred from successful extraction or a zero-finding response. Team-reviewed English and German calibration and hardware measurements are release work, not established capabilities.
+The separate sentiment worker uses local FinBERT for English passages and translates German passages locally before classification. Sentiment describes positive, negative, or neutral wording; it does not establish bias, support a claim, or qualify a report for a score.
 
-## Viewer and artifact lifecycle
+## Data, security, and retention
 
-PDF.js renders the stored original PDF, with page anchors, clickable passage overlays, and native disclosures containing readable extracted text for each page. HTML uses a maintained sanitizer and a sandboxed, script-free source response; safe table structure and inline formatting survive. Source scripts, network requests, forms, frames, and unsafe styling are removed. XML/TXT use escaped text. Quotes can span HTML text nodes. Missing exact positions are explicitly disclosed. Viewer scripts and workers are served locally; the main page retains its single hashed inline script.
+- Models run locally. Filing text is not sent to a hosted model or external inference API. The app does contact fixed publishers to retrieve feeds and source documents.
+- Source documents are untrusted input. HTML is sanitized and sandboxed; scripts and source-controlled network requests are blocked. PDF.js and its worker are served locally.
+- TLS, exact host allowlists, same-origin write checks, bounded requests and uploads, and rate limits protect the web service. The long-running web and worker containers use unprivileged users, read-only root filesystems, and dropped capabilities; one-shot volume initialization runs as root only to set volume ownership.
+- The analysis volume has a 25 GiB **application-level** quota. Old eligible artifacts may be pruned while active inputs are protected; catalog metadata remains. This is not a physical disk quota.
+- Feed history persists separately in the `rss_data` volume. `docker compose down -v` deletes both named data volumes.
 
-Originals and anchor files live under `/analysis/library`; legacy originals/results remain under `/analysis/documents`, with uploads staged under `/analysis/uploads`. Upload provenance retains user-supplied status, filename, language, and SHA-256. Legacy German bundles preserve their actual linked original for viewing; ambiguous multi-document bundles are unavailable rather than mapped to invented anchors.
-
-The shared 25 GiB logical cap counts legacy jobs, library artifacts, report payloads, assessments, and upload reservations. Publication reserves space under a SQLite write transaction. Old terminal report payloads and unprotected originals may be pruned; active/queued report inputs and active sentiment work are protected. Pruned reports have an explicit unavailable state, removed documents return `410`, and associated assessments are invalidated. Company/filing metadata remains. A host filesystem quota is still needed for a physical disk cap.
-
-## Security and publishing
-
-TLS 1.2+, exact host allowlists, direct-socket rate limits, bounded headers, same-origin POST checks, JSON size limits, upload limits, fixed retrieval hosts, and read-only unprivileged containers remain in place. Report creation accepts at most 16 KiB; uploads retain the 25 MiB/120-second limit. Filing contents are untrusted model input and have no tools or external model access. The loopback inference endpoint is not exposed by Compose.
-
-The home page retains its restrictive CSP. Company/report/viewer pages permit only self-hosted scripts, same-origin reads, the fixed PDF worker, and isolated same-origin document frames. Source HTML has `script-src 'none'`, `default-src 'none'`, and `sandbox allow-same-origin` without script permission. No source-provided executable content is admitted.
-
-GitHub Pages continues to publish repository Markdown via Jekyll on pushes to `main`; runtime source and Agile records stay excluded. See [Operations](OPERATIONS.md) for deployment, model provenance, validation limits, and publishing.
+For deployment, backups, resource limits, and recovery, see [Operations](OPERATIONS.md). See [Model notices](MODEL-NOTICES.md) for pinned model revisions and licenses.
