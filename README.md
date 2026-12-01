@@ -9,8 +9,8 @@ Search U.S. SEC filings or German Unternehmensregister publications, then open a
 
 ## Project Authors
 
-- Owen Sanford ([oogwaysprophecy732](https://github.com/oogwaysprophecy732))
-- Charles Smith ([chropic](https://github.com/chropic))
+- [oogwaysprophecy732](https://github.com/oogwaysprophecy732)
+- [chropic](https://github.com/chropic)
 
 ## Navigation
 
