@@ -31,7 +31,7 @@ UPLOAD_DIR = DATA_DIR / "uploads"
 FINBERT_ID = "ProsusAI/finbert"
 TRANSLATION_ID = "Helsinki-NLP/opus-mt-de-en"
 MODEL_CACHE = Path(os.environ.get("MODEL_CACHE", "data/models"))
-SEC_AGENT = os.environ.get("SEC_USER_AGENT", "FinancialBiasDetector/0.2.2 (charles.smith26@student.montana.edu)")
+SEC_AGENT = os.environ.get("SEC_USER_AGENT", "FinancialBiasDetector/0.2.3 (charles.smith26@student.montana.edu)")
 ACCESSION = re.compile(r"^\d{10}-\d{2}-\d{6}$")
 CIK = re.compile(r"^\d{10}$")
 BLOCK_TAGS = {"p", "div", "section", "article", "li", "tr", "td", "th", "h1", "h2", "h3", "h4", "br"}
@@ -128,7 +128,7 @@ def fetch_document(job: sqlite3.Row, target_url: str | None = None) -> tuple[byt
         if job["market"] != "DE" or parsed.scheme != "https" or parsed.netloc != "www.unternehmensregister.de" or parsed.fragment or not (re.match(r"^/de/(?:publication|deposits|registerPortalAdvice)(?:/|$)", parsed.path) or target_url == german_content_url(job)):
             raise Unavailable("The linked document is outside the German register.")
         url = target_url
-    headers = {"User-Agent": SEC_AGENT if job["market"] == "US" else "FinancialBiasDetector/0.2.2",
+    headers = {"User-Agent": SEC_AGENT if job["market"] == "US" else "FinancialBiasDetector/0.2.3",
                "Accept": "text/html,application/xhtml+xml,application/pdf,text/plain,application/xml"}
     return download_document(url, headers)
 
@@ -136,7 +136,7 @@ def fetch_document(job: sqlite3.Row, target_url: str | None = None) -> tuple[byt
 def download_document(url: str, headers: dict[str, str] | None = None) -> tuple[bytes, str]:
     opener = urllib.request.build_opener(SameHostRedirect())
     try:
-        with opener.open(urllib.request.Request(url, headers=headers or {"User-Agent": "FinancialBiasDetector/0.2.2"}), timeout=20) as response:
+        with opener.open(urllib.request.Request(url, headers=headers or {"User-Agent": "FinancialBiasDetector/0.2.3"}), timeout=20) as response:
             final = response.geturl()
             if final.split("/", 3)[:3] != url.split("/", 3)[:3]:
                 raise Unavailable("The filing redirected outside its publisher host.")

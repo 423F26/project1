@@ -54,7 +54,7 @@ Do not start a separate sentiment worker beside the scheduler. Report generation
 
 ## Deploy with Docker Compose
 
-1. Install Docker Compose. Copy `.env.example` to `.env`, set `ALLOWED_HOSTS` to the public hostname, and set `IMAGE_TAG` to a version such as `v0.2.2`. `latest` follows the newest stable version tag and is mutable.
+1. Install Docker Compose. Copy `.env.example` to `.env`, set `ALLOWED_HOSTS` to the public hostname, and set `IMAGE_TAG` to a version such as `v0.2.3`. `latest` follows the newest stable version tag and is mutable.
 2. Place the deployment certificate and matching key at `certs/tls.crt` and `certs/tls.key`. Use a certificate that covers the public hostname.
 3. Pull and start the services:
 
