@@ -55,6 +55,7 @@ RUN git init /opt/llama && cd /opt/llama && git remote add origin https://github
     && git fetch --depth=1 origin 5851a8e505f4d5fbb183f2847698eb6155d176b7 && git checkout --detach FETCH_HEAD \
     && cmake -B build -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_TESTS=OFF \
     && cmake --build build --config Release -j4 --target llama-server llama-quantize
+COPY licenses/GEMMA-TERMS-OF-USE.md licenses/GEMMA-NOTICE.txt /licenses/
 RUN --mount=type=secret,id=hf_token,required=true \
     HF_HUB_OFFLINE=0 TRANSFORMERS_OFFLINE=0 \
     HF_TOKEN="$(cat /run/secrets/hf_token)" python - <<'PYMODEL'
@@ -68,7 +69,7 @@ RUN pip install --no-cache-dir -r /opt/llama/requirements/requirements-convert_h
     && /opt/llama/build/bin/llama-quantize /opt/model-f16.gguf /opt/report-model/gemma-3-270m-it-q8_0.gguf Q8_0 \
     && cp /opt/source-model/README.md /opt/report-model/MODEL-CARD.md \
     && cp /opt/llama/LICENSE /opt/report-model/LLAMA-LICENSE \
-    && cp licenses/GEMMA-TERMS-OF-USE.md licenses/GEMMA-NOTICE.txt /opt/report-model/ \
+    && cp /licenses/GEMMA-TERMS-OF-USE.md /licenses/GEMMA-NOTICE.txt /opt/report-model/ \
     && sha256sum /opt/report-model/gemma-3-270m-it-q8_0.gguf > /opt/report-model/SHA256SUMS
 
 FROM worker-base
