@@ -50,7 +50,7 @@ python3 -m pip install -r requirements-worker.txt
 python3 src/worker_scheduler.py
 ```
 
-Do not start a separate sentiment worker beside the scheduler. Report generation additionally needs the pinned Qwen GGUF and `llama.cpp` binary through `REPORT_MODEL_PATH` and `LLAMA_SERVER`. A missing model is reported as unavailable; there is no API fallback. The Docker worker image supplies the models and runtime.
+Do not start a separate sentiment worker beside the scheduler. Report generation additionally needs the pinned Gemma 3 270M IT GGUF and `llama.cpp` binary through `REPORT_MODEL_PATH` and `LLAMA_SERVER`. A missing model is reported as unavailable; there is no API fallback. The Docker worker image supplies the models and runtime.
 
 ## Deploy with Docker Compose
 
@@ -70,6 +70,8 @@ Do not start a separate sentiment worker beside the scheduler. Report generation
 Compose publishes only on loopback. The web container runs as an unprivileged user with a read-only root filesystem, dropped capabilities, 0.25 CPU, 128 MiB memory, and 32 processes. The separate worker has no published port and is limited to 4 CPU, 8 GiB memory, and 64 processes. Keep Rocket Loader from altering the inline app script; do not weaken the content security policy to admit injected scripts.
 
 The worker image downloads models and builds the local report runtime during image creation. Build disk use is much larger than the quantized runtime model. The running worker is configured offline for inference, but it still retrieves the selected public documents. See [Model notices](MODEL-NOTICES.md) for pinned revisions and licenses.
+
+The Gemma source repository is gated. Before publishing worker images, accept the Gemma terms on Hugging Face and add a read-scoped Hugging Face token as the GitHub Actions repository secret `HF_TOKEN`. The release workflow passes it to BuildKit as a temporary secret; it is not baked into the image. Without this secret, the image workflow stops before publishing either image.
 
 ### Configuration
 

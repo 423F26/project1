@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1.7
 FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS worker-base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -54,17 +55,21 @@ RUN git init /opt/llama && cd /opt/llama && git remote add origin https://github
     && git fetch --depth=1 origin 5851a8e505f4d5fbb183f2847698eb6155d176b7 && git checkout --detach FETCH_HEAD \
     && cmake -B build -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_TESTS=OFF \
     && cmake --build build --config Release -j4 --target llama-server llama-quantize
-RUN HF_HUB_OFFLINE=0 TRANSFORMERS_OFFLINE=0 python - <<'PYMODEL'
+RUN --mount=type=secret,id=hf_token,required=true \
+    HF_HUB_OFFLINE=0 TRANSFORMERS_OFFLINE=0 \
+    HF_TOKEN="$(cat /run/secrets/hf_token)" python - <<'PYMODEL'
+import os
 from huggingface_hub import snapshot_download
-snapshot_download(repo_id="Qwen/Qwen3-4B-Instruct-2507", revision="cdbee75f17c01a7cc42f958dc650907174af0554", local_dir="/opt/source-model")
+snapshot_download(repo_id="google/gemma-3-270m-it", revision="ac82b4e820549b854eebf28ce6dedaf9fdfa17b3", local_dir="/opt/source-model", token=os.environ["HF_TOKEN"])
 PYMODEL
 RUN pip install --no-cache-dir -r /opt/llama/requirements/requirements-convert_hf_to_gguf.txt \
     && mkdir /opt/report-model \
-    && python /opt/llama/convert_hf_to_gguf.py /opt/source-model --outfile /opt/model-f16.gguf --outtype f16 \
-    && /opt/llama/build/bin/llama-quantize /opt/model-f16.gguf /opt/report-model/qwen3-4b-q4_k_m.gguf Q4_K_M \
+    && python /opt/llama/convert_hf_to_gguf.py /opt/source-model --outfile /opt/model-f16.gguf --outtype f16 --model-name "Gemma 3 270M IT, converted and quantized by Zwicky" \
+    && /opt/llama/build/bin/llama-quantize /opt/model-f16.gguf /opt/report-model/gemma-3-270m-it-q8_0.gguf Q8_0 \
     && cp /opt/source-model/README.md /opt/report-model/MODEL-CARD.md \
     && cp /opt/llama/LICENSE /opt/report-model/LLAMA-LICENSE \
-    && sha256sum /opt/report-model/qwen3-4b-q4_k_m.gguf > /opt/report-model/SHA256SUMS
+    && cp licenses/GEMMA-TERMS-OF-USE.md licenses/GEMMA-NOTICE.txt /opt/report-model/ \
+    && sha256sum /opt/report-model/gemma-3-270m-it-q8_0.gguf > /opt/report-model/SHA256SUMS
 
 FROM worker-base
 RUN apt-get update && apt-get install -y --no-install-recommends libstdc++6 libgomp1 && rm -rf /var/lib/apt/lists/*
@@ -72,6 +77,6 @@ COPY --from=model-build /opt/llama/build/bin/llama-server /usr/local/bin/llama-s
 COPY --from=model-build /opt/report-model /opt/report-model
 COPY --chown=1000:1000 src ./src
 COPY --chown=1000:1000 docs/BIAS.md docs/MODEL-NOTICES.md ./docs/
-ENV REPORT_MODEL_PATH=/opt/report-model/qwen3-4b-q4_k_m.gguf
+ENV REPORT_MODEL_PATH=/opt/report-model/gemma-3-270m-it-q8_0.gguf
 USER 1000:1000
 CMD ["python", "src/worker_scheduler.py"]

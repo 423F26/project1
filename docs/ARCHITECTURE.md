@@ -72,7 +72,7 @@ Home-feed date overrides are rejected. Search results, cached filings, and senti
 
 Report creation is manual. The user chooses a primary filing and may confirm a proposed prior filing or add context filings from the same company. Comparison is suggested only when saved form, date, and reporting-period metadata support it; Zwicky does not fetch publisher history to fill gaps.
 
-The local Qwen model drafts reports with three sections: **What changed**, **Bias review**, and **Financial risk profile**. The worker checks quotes, document anchors, units, periods, and calculated changes against saved evidence. Reports are persisted and can be opened at their report URL.
+The local Gemma 3 270M IT model drafts reports with three sections: **What changed**, **Bias review**, and **Financial risk profile**. The worker checks quotes, document anchors, units, periods, and calculated changes against saved evidence. Reports are persisted and can be opened at their report URL.
 
 **Current limit:** Full-document review and table interpretation are not validated. Reports therefore remain partial and numeric bias scores stay hidden until complete-coverage checks and English/German human calibration are approved. See the [review method](BIAS.md). No company-wide score is produced.
 

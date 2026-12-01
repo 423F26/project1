@@ -22,6 +22,7 @@ Zwicky is a bilingual filing reader with separate local sentiment and manually s
 | `test/` | Node.js and Python automated tests |
 | `docs/` | Canonical product, architecture, operations, bias-method, and model-license documentation |
 | `docs/agents/` | Contributor and interface-design guidance |
+| `licenses/` | Third-party model terms and redistribution notices |
 | `_layouts/`, `_includes/`, `assets/docs.css`, `_config.yml` | GitHub Pages/Jekyll documentation site |
 | `compose.yaml`, `Dockerfile*`, `.env.example` | Container deployment |
 | `.github/workflows/` | Test and image-release automation |

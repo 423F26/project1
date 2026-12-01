@@ -40,7 +40,7 @@ python3 -m pip install -r requirements-worker.txt
 python3 src/worker_scheduler.py
 ```
 
-The worker image supplies the sentiment models. Local report generation also needs the pinned Qwen model and `llama.cpp`; see [Operations](docs/OPERATIONS.md). Missing models are reported as unavailable—there is no hosted-model fallback.
+The worker image supplies the sentiment models. Local report generation also needs the pinned Gemma 3 270M IT model and `llama.cpp`; see [Operations](docs/OPERATIONS.md) and [Model notices](docs/MODEL-NOTICES.md). The Gemma model is gated and requires accepting its terms to build the image. Missing models are reported as unavailable—there is no hosted-model fallback.
 
 ## Project documentation
 

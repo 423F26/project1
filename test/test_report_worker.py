@@ -75,6 +75,10 @@ class ReportTests(unittest.TestCase):
             collections = body["json_schema"]["properties"]
             self.assertEqual(set(collections), {"summary", "findings", "risks", "changes"})
             self.assertTrue(all(rule["type"] == "array" for rule in collections.values()))
+            self.assertTrue(body["prompt"].startswith("<bos><start_of_turn>user\n"))
+            self.assertTrue(body["prompt"].endswith("{}<end_of_turn>\n<start_of_turn>model\n"))
+            self.assertIn(worker.INSTRUCTION + "\n\n", body["prompt"])
+            self.assertNotIn("<|im_start|>", body["prompt"])
 
     def test_score_calibration_examples_and_gate(self):
         f = finding()

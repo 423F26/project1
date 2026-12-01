@@ -21,9 +21,9 @@ import analysis_worker as legacy
 DATA = legacy.DATA_DIR
 LIBRARY = DATA / "library"
 MODEL = Path(
-    os.environ.get("REPORT_MODEL_PATH", "/opt/report-model/qwen3-4b-q4_k_m.gguf")
+    os.environ.get("REPORT_MODEL_PATH", "/opt/report-model/gemma-3-270m-it-q8_0.gguf")
 )
-MODEL_REVISION = "cdbee75f17c01a7cc42f958dc650907174af0554"
+MODEL_REVISION = "ac82b4e820549b854eebf28ce6dedaf9fdfa17b3"
 RUNTIME_REVISION = "5851a8e505f4d5fbb183f2847698eb6155d176b7"
 MAX_SECONDS = 3600
 MAX_REPORT_BYTES = 4 * 1024 * 1024
@@ -383,11 +383,11 @@ def model_client(deadline):
             if remaining <= 0:
                 raise TimeoutError("One-hour report deadline reached")
             prompt = (
-                "<|im_start|>system\n"
+                "<bos><start_of_turn>user\n"
                 + instruction
-                + "<|im_end|>\n<|im_start|>user\n"
+                + "\n\n"
                 + json.dumps(content, ensure_ascii=False)
-                + "<|im_end|>\n<|im_start|>assistant\n"
+                + "<end_of_turn>\n<start_of_turn>model\n"
             )
             body = json.dumps(
                 {
@@ -847,9 +847,9 @@ def process_report(db, run, generate_factory=model_client):
         "score": None,
         "scoreGate": "awaiting-team-calibration",
         "provenance": {
-            "model": "Qwen/Qwen3-4B-Instruct-2507",
+            "model": "google/gemma-3-270m-it",
             "modelRevision": MODEL_REVISION,
-            "quantization": "Q4_K_M",
+            "quantization": "Q8_0",
             "runtimeRevision": RUNTIME_REVISION,
         },
         "limits": {"en": "Review in progress.", "de": "Prüfung läuft."},
