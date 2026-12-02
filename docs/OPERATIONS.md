@@ -148,7 +148,9 @@ docker compose config
 Automated tests check code behavior; they do not establish financial-review accuracy, model quality, or deployment performance.
 For UI changes, also check English and German, retained selections, keyboard focus, 320px reflow, populated and empty feeds, and PDF/HTML evidence navigation.
 
-Every push to `main` publishes app and worker images tagged with the commit SHA. A stable `v*` tag runs tests, publishes version-tagged images and `latest`, and creates a GitHub Release. The images are:
+Every push to `main` runs tests and publishes app and worker images tagged with the commit SHA. After both builds succeed, the workflow creates the next patch tag (for example, `v0.2.4`), publishes both images with that tag, and creates a GitHub Release. A run for the current `main` tip also updates both `latest` image tags and the latest GitHub Release. Release runs queue to avoid overlapping tag updates. No manual tag push is needed.
+
+The images are:
 
 - `ghcr.io/423f26/project1-app`
 - `ghcr.io/423f26/project1-analysis-worker`
