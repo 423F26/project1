@@ -496,6 +496,42 @@ class ReportTests(unittest.TestCase):
             self.assertEqual(provenance["documents"], [primary_url])
             db.close()
 
+    def test_ownership_index_uses_one_rendered_document_and_accepts_short_text(self):
+        with tempfile.TemporaryDirectory() as directory:
+            db = sqlite3.connect(":memory:")
+            self.addCleanup(db.close)
+            db.row_factory = sqlite3.Row
+            db.executescript(Path(worker.__file__).with_name("analysis-schema.sql").read_text())
+            index_url = "https://www.sec.gov/Archives/edgar/data/1/000000000226000001/0000000002-26-000001-index.htm"
+            db.execute("INSERT INTO companies VALUES('company','US','1','Example','')")
+            db.execute(
+                "INSERT INTO company_filings(id,company_id,source_key,market,url,cik,accession,title,form_type) "
+                "VALUES('a','company','US:index','US',?,'0000000001','0000000002-26-000001','FORM 4','FORM 4')",
+                (index_url,),
+            )
+            filing = db.execute("SELECT * FROM company_filings").fetchone()
+            owner = "/Archives/edgar/data/2/000000000226000001/"
+            rows = [
+                owner + "xslF345X06/ownership.xml",
+                owner + "ownership.xml",
+                "/Archives/edgar/data/2/000000000226000002/unrelated.xml",
+                "https://example.org" + owner + "unrelated.xml",
+            ]
+            index = "".join(
+                f'<tr><td>1</td><td></td><td><a href="{link}">document</a></td><td>4</td></tr>'
+                for link in rows
+            ).encode()
+            doc = (b"<html><p>Purchased 500 shares at $12 per share.</p></html>", "text/html")
+            rendered = index_url.rsplit("/", 1)[0] + "/xslF345X06/ownership.xml"
+            with (
+                patch.object(worker, "LIBRARY", Path(directory)),
+                patch.object(worker.legacy, "download_document", side_effect=[(index, "text/html"), doc]) as fetch,
+            ):
+                anchors, provenance = worker.retrieve(db, filing)
+            self.assertEqual([call.args[0] for call in fetch.call_args_list], [index_url, rendered])
+            self.assertEqual(provenance["documents"], [rendered])
+            self.assertIn("Purchased 500 shares", anchors[0]["text"])
+
     def test_deadline_preserves_validated_checkpoint_and_releases_score(self):
         db = sqlite3.connect(":memory:")
         db.row_factory = sqlite3.Row

@@ -602,6 +602,8 @@ def retrieve(db, filing):
     data = None
     text = None
     cached = False
+    form = filing["form_type"].removeprefix("FORM ")
+    ownership = filing["market"] == "US" and form in legacy.OWNERSHIP_FORMS
     if legacy_job:
         old = legacy.SOURCE_DIR / (legacy_job["id"] + ".source")
         result = legacy.SOURCE_DIR / (legacy_job["id"] + ".result.json")
@@ -617,11 +619,11 @@ def retrieve(db, filing):
             "cik": filing["cik"],
             "accession": filing["accession"],
             "title": filing["title"],
-            "form_type": filing["form_type"],
+            "form_type": form if ownership else filing["form_type"],
         }
         if filing["market"] == "US" and filing["url"].endswith("-index.htm"):
             index, _ = legacy.fetch_document(job)
-            candidates = []
+            candidates = {}
             for row in re.findall(
                 r"<tr\b[^>]*>(.*?)</tr>",
                 index.decode("utf-8", errors="replace"),
@@ -631,7 +633,7 @@ def retrieve(db, filing):
                 if (
                     len(cells) < 4
                     or normalize(unescape(re.sub("<[^>]+>", "", cells[3])))
-                    != filing["form_type"]
+                    != job["form_type"]
                 ):
                     continue
                 links = legacy.DocumentLinks()
@@ -652,18 +654,45 @@ def retrieve(db, filing):
                             if len(documents) != 1 or not documents[0].startswith("/Archives/"):
                                 continue
                             target = urljoin(target, documents[0])
+                        if ownership:
+                            parsed = urlsplit(target)
+                            accession = filing["accession"].replace("-", "")
+                            xml = re.fullmatch(
+                                rf"/Archives/edgar/data/[0-9]+/{re.escape(accession)}/"
+                                r"((?:xslF345X[0-9]+/)?[A-Za-z0-9._-]+\.xml)",
+                                parsed.path,
+                            )
+                            if (
+                                xml and parsed.scheme == "https"
+                                and parsed.netloc == "www.sec.gov"
+                                and not (parsed.query or parsed.fragment)
+                            ):
+                                # SEC lists the same accession under both issuer and reporting owner CIKs.
+                                target = urljoin(filing["url"], xml[1])
                         check = {**job, "filing_url": target}
                         legacy.safe_url(check)
                     except (ValueError, legacy.Unavailable):
                         continue
                     if not target.endswith("-index.htm"):
-                        candidates.append(target)
-            if len(set(candidates)) != 1:
+                        if ownership and urlsplit(target).path.endswith(".xml"):
+                            filename = urlsplit(target).path.rsplit("/", 1)[-1]
+                            candidates.setdefault(filename, set()).add(target)
+                        else:
+                            candidates.setdefault(target, set()).add(target)
+            if len(candidates) != 1:
                 raise legacy.Unavailable(
                     "SEC index does not identify one matching primary document."
                 )
-            job["filing_url"] = candidates[0]
-        data, text, urls = legacy.filing_text(job)
+            urls = next(iter(candidates.values()))
+            rendered = {
+                u for u in urls if legacy.OWNERSHIP_RENDER.search(urlsplit(u).path)
+            }
+            if len(rendered or urls) != 1:
+                raise legacy.Unavailable(
+                    "SEC index does not identify one matching primary document."
+                )
+            job["filing_url"] = next(iter(rendered or urls))
+        data, text, urls = legacy.filing_text(job, require_minimum=not ownership)
         provenance["documents"] = urls
         provenance["retrieval"] = (
             "issuer"
@@ -697,6 +726,8 @@ def retrieve(db, filing):
             data = embedded.encode()
     if cached:
         text = extract_stored_source(data)
+    if not text.strip():
+        raise legacy.Unavailable("The filing contains no readable text.")
     kind, anchors, gaps = structured_document(
         data, text, filing["report_date"] or filing["filed_at"]
     )

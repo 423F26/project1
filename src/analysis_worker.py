@@ -34,6 +34,8 @@ MODEL_CACHE = Path(os.environ.get("MODEL_CACHE", "data/models"))
 SEC_AGENT = os.environ.get("SEC_USER_AGENT", "FinancialBiasDetector/0.2.3 (charles.smith26@student.montana.edu)")
 ACCESSION = re.compile(r"^\d{10}-\d{2}-\d{6}$")
 CIK = re.compile(r"^\d{10}$")
+OWNERSHIP_FORMS = {"3", "3/A", "4", "4/A", "5", "5/A"}
+OWNERSHIP_RENDER = re.compile(r"xslF345X[0-9]+/[A-Za-z0-9._-]+\.xml")
 BLOCK_TAGS = {"p", "div", "section", "article", "li", "tr", "td", "th", "h1", "h2", "h3", "h4", "br"}
 SKIP_TAGS = {"script", "style", "svg", "noscript", "head"}
 
@@ -103,7 +105,12 @@ def safe_url(job: sqlite3.Row) -> str:
         directory = job["accession"].replace("-", "")
         prefix = f"/Archives/edgar/data/{int(job['cik'])}/{directory}/"
         filename = url.path[len(prefix):] if url.path.startswith(prefix) else ""
-        if not filename or "/" in filename or ".." in filename or not re.fullmatch(r"[A-Za-z0-9._-]+", filename) or url.query:
+        rendered_ownership = (
+            OWNERSHIP_RENDER.fullmatch(filename) and job["form_type"] in OWNERSHIP_FORMS
+        )
+        if not filename or ".." in filename or url.query or not (
+            re.fullmatch(r"[A-Za-z0-9._-]+", filename) or rendered_ownership
+        ):
             raise Unavailable("The SEC filing location is invalid.")
     elif job["market"] == "DE":
         if url.hostname != "www.unternehmensregister.de" or not re.match(r"^/de/(?:publication|deposits|registerPortalAdvice)(?:/|$)", url.path):
@@ -227,10 +234,10 @@ def german_publication(source: bytes) -> dict[str, Any]:
     return publications[0] if len(publications) == 1 else {}
 
 
-def filing_text(job: sqlite3.Row) -> tuple[bytes, str, list[str]]:
+def filing_text(job: sqlite3.Row, *, require_minimum: bool = True) -> tuple[bytes, str, list[str]]:
     source, content_type = fetch_document(job)
     if job["market"] != "DE" or content_type not in {"text/html", "application/xhtml+xml"}:
-        return source, extract_document(source, content_type), [job["filing_url"]]
+        return source, extract_document(source, content_type, require_minimum=require_minimum), [job["filing_url"]]
 
     publication = german_publication(source)
     try:
