@@ -56,25 +56,47 @@ class ReportTests(unittest.TestCase):
             model.with_name("SHA256SUMS").write_text(hashlib.sha256(b"fixture").hexdigest())
             health = io.BytesIO()
             health.status = 200
-            reply = io.BytesIO(b'{"stop_type":"limit","content":"{}"}')
+            context_limit = io.BytesIO(
+                b'{"truncated":true,"stop_type":"limit","content":"{}"}'
+            )
+            output_limit = io.BytesIO(b'{"stop_type":"limit","content":"{}"}')
+            reply = io.BytesIO(b'{"stop_type":"eos","content":"{\\"summary\\":[]}"}')
             with (
                 patch.object(worker, "MODEL", model),
                 patch.object(worker.subprocess, "run", return_value=SimpleNamespace(
                     stdout=worker.RUNTIME_REVISION, stderr=""
                 )),
                 patch.object(worker.subprocess, "Popen") as launch,
-                patch.object(worker.urllib.request, "urlopen", side_effect=[health, reply]) as request,
+                patch.object(
+                    worker.urllib.request, "urlopen",
+                    side_effect=[health, context_limit, output_limit, reply],
+                ) as request,
             ):
                 launch.return_value.poll.return_value = None
-                with (
-                    worker.model_client(time.monotonic() + 10) as generate,
-                    self.assertRaisesRegex(ValueError, "truncated"),
-                ):
-                    generate(worker.INSTRUCTION, {})
-            body = json.loads(request.call_args.args[0].data)
+                with worker.model_client(time.monotonic() + 10) as generate:
+                    with self.assertRaisesRegex(ValueError, "out of context"):
+                        generate(worker.INSTRUCTION, {})
+                    with self.assertRaisesRegex(ValueError, "output limit"):
+                        generate(worker.INSTRUCTION, {})
+                    self.assertEqual(
+                        generate(worker.INSTRUCTION, {"output": ["summary"]}),
+                        {"summary": []},
+                    )
+            self.assertIn("--no-context-shift", launch.call_args.args[0])
+            body = json.loads(request.call_args_list[1].args[0].data)
+            summary_body = json.loads(request.call_args.args[0].data)
             collections = body["json_schema"]["properties"]
             self.assertEqual(set(collections), {"summary", "findings", "risks", "changes"})
             self.assertTrue(all(rule["type"] == "array" for rule in collections.values()))
+            self.assertEqual(summary_body["json_schema"]["required"], ["summary"])
+            self.assertEqual(set(summary_body["json_schema"]["properties"]), {"summary"})
+            summary = collections["summary"]["items"]
+            self.assertEqual(set(summary["required"]), {"text", "evidence"})
+            self.assertEqual(summary["properties"]["text"]["required"], ["en", "de"])
+            self.assertEqual(
+                summary["properties"]["evidence"]["items"]["required"],
+                ["filingId", "anchor", "quote"],
+            )
             self.assertTrue(body["prompt"].startswith("<bos><start_of_turn>user\n"))
             self.assertTrue(body["prompt"].endswith("{}<end_of_turn>\n<start_of_turn>model\n"))
             self.assertIn(worker.INSTRUCTION + "\n\n", body["prompt"])

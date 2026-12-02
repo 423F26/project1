@@ -71,6 +71,10 @@ Compose publishes only on loopback. The web container runs as an unprivileged us
 
 The worker image downloads models and builds the local report runtime during image creation. Build disk use is much larger than the quantized runtime model. The running worker is configured offline for inference, but it still retrieves the selected public documents. See [Model notices](MODEL-NOTICES.md) for pinned revisions and licenses.
 
+The report model uses a 16,384-token context and caps each response at 4,096 tokens. Filing review responses are constrained to the requested fields, and source quotes are validated before saving.
+
+For an interrupted report, run `docker compose logs --timestamps --tail=100 analysis-worker` and check the saved report error. Model limits log input/output token counts; report failures log the run ID and processing stage. Filing text and model responses are not logged.
+
 The Gemma source repository is gated. Before publishing worker images, accept the Gemma terms on Hugging Face and add a read-scoped Hugging Face token as the GitHub Actions repository secret `HF_TOKEN`. The release workflow passes it to BuildKit as a temporary secret; it is not baked into the image. Without this secret, the image workflow stops before publishing either image.
 
 ### Configuration
