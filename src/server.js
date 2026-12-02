@@ -148,7 +148,10 @@ function createServer(options) {
     if (recent.count > options.rateLimit) return reply(response, 429, 'Too many requests.\n');
     if (!options.allowedHosts.has(host)) return reply(response, 421, 'Misdirected request.\n');
     const url = new URL(request.url, 'https://localhost');
-    const createAnalysis = ['/api/analysis-jobs','/api/report-runs'].includes(url.pathname) && request.method === 'POST';
+    const createAnalysis = request.method === 'POST' && (
+      ['/api/analysis-jobs','/api/report-runs'].includes(url.pathname) ||
+      /^\/api\/reports\/[a-f0-9-]{36}\/review$/.test(url.pathname)
+    );
     const upload = request.method === 'POST' && /^\/api\/analysis-jobs\/([0-9a-f-]{36})\/upload$/i.exec(url.pathname);
     if (request.method !== 'GET' && !createAnalysis && !upload) return reply(response, 405, 'Method not allowed.\n');
     if (upload) {
@@ -193,7 +196,7 @@ function createServer(options) {
         if (!queued) rmSync(path, { force: true });
       }
     }
-    if (/^\/(?:companies\/|reports\/|documents\/|api\/companies\/|api\/company-filings\/|api\/report-runs|viewer-assets\/)/.test(url.pathname) && await require('./company-pages').handleCompanyRequest({request,response,url,options,catalog,reply,readJsonBody})) return;
+    if (/^\/(?:companies\/|reports\/|documents\/|api\/companies\/|api\/company-filings\/|api\/report-runs|api\/reports\/|viewer-assets\/)/.test(url.pathname) && await require('./company-pages').handleCompanyRequest({request,response,url,options,catalog,reply,readJsonBody})) return;
     if (createAnalysis) {
       if (request.headers['transfer-encoding'] || Number(request.headers['content-length'] ?? 0) > 16 * 1024) return reply(response, 413, 'Request body is too large or unsupported.\n');
       if (!/^application\/json(?:\s*;|$)/i.test(request.headers['content-type'] ?? '')) return reply(response, 415, 'Expected a JSON request body.\n');

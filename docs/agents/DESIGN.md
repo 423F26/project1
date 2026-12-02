@@ -1,6 +1,6 @@
 # UI/UX Design Template
 
-Approved direction: Zwicky is a quiet, professional financial reading interface. Simplicity and accessibility come first. Use the product name Zwicky in shared page branding while keeping page titles specific to their content. Follow the team's [bias specification](../BIAS.md); do not invent scores or analysis results. Local passage-level sentiment and evidence-based report generation are separate capabilities. Reports remain partial until coverage is validated; numeric scores stay hidden pending team calibration approval.
+Approved direction: Zwicky is a quiet, professional financial reading interface. Simplicity and accessibility come first. Use the product name Zwicky in shared page branding while keeping page titles specific to their content. Follow the team's [bias specification](../BIAS.md); do not invent scores or analysis results. Local passage-level sentiment and evidence-based report generation are separate capabilities. Automated reports remain partial; only a saved report with complete human review and team-approved calibration may receive a numeric score.
 
 ## Visual rules
 

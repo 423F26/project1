@@ -18,7 +18,7 @@
 - Select filings for local passage-level sentiment analysis, or open a company page to start a separate report manually.
 - Read reports in English or German and follow quoted evidence to the saved source document.
 
-> **Important limits:** Reports are experimental and partial. Complete-document and table coverage have not been validated, so numeric bias scores are withheld. Sentiment is not a measure of bias, accuracy, or investment quality. Zwicky is not investment advice.
+> **Important limits:** Automated reports are experimental and partial. A numeric score requires a [complete human review and approved English and German calibration](docs/OPERATIONS.md#finalize-an-existing-report-after-human-review). Sentiment is not a measure of bias, accuracy, or investment quality. Zwicky is not investment advice.
 
 Zwicky runs its analysis models locally; filing text is not sent to a hosted AI service. The app still retrieves public filings and feeds from their publishers. FinBERT, one included sentiment model, is licensed for non-commercial use only; see [Model notices](docs/MODEL-NOTICES.md) before deployment.
 

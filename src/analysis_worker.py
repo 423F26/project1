@@ -137,7 +137,18 @@ def fetch_document(job: sqlite3.Row, target_url: str | None = None) -> tuple[byt
         url = target_url
     headers = {"User-Agent": SEC_AGENT if job["market"] == "US" else "FinancialBiasDetector/0.2.3",
                "Accept": "text/html,application/xhtml+xml,application/pdf,text/plain,application/xml"}
-    return download_document(url, headers)
+    try:
+        return download_document(url, headers)
+    except Unavailable as error:
+        cause = error.__cause__
+        if (
+            not isinstance(cause, urllib.error.HTTPError)
+            or cause.code not in (502, 503, 504)
+            or (cause.headers and cause.headers.get("Retry-After"))
+        ):
+            raise
+        time.sleep(1)
+        return download_document(url, headers)
 
 
 def download_document(url: str, headers: dict[str, str] | None = None) -> tuple[bytes, str]:

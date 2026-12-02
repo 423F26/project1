@@ -49,19 +49,33 @@ def run():
         if not is_report:
             args.append("--once")
         # A separate process releases all model memory before the next run.
-        child = subprocess.Popen(args, start_new_session=True)
         try:
-            code = child.wait(timeout=3600)
+            child = subprocess.Popen(args, start_new_session=True)
+            try:
+                code = child.wait(timeout=3600)
+            finally:
+                try:
+                    os.killpg(child.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                try:
+                    child.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    try:
+                        os.killpg(child.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    child.wait()
             if code:
                 raise RuntimeError("Worker process exited with code " + str(code))
-        except (subprocess.TimeoutExpired, RuntimeError) as e:
+        except (subprocess.TimeoutExpired, RuntimeError, OSError) as e:
             if is_report:
                 r = db.execute(
                     "SELECT payload FROM report_runs WHERE id=?", (report["id"],)
                 ).fetchone()
                 status = "partial" if r and r["payload"] else "unavailable"
                 db.execute(
-                    "UPDATE report_runs SET status=?,stage=?,error=?,completed_at=? WHERE id=?",
+                    "UPDATE report_runs SET status=?,stage=?,error=?,completed_at=? WHERE id=? AND status IN ('queued','running')",
                     (
                         status,
                         "finished",
@@ -76,16 +90,6 @@ def run():
                     (str(e), sentiment["id"]),
                 )
             db.commit()
-        finally:
-            try:
-                os.killpg(child.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-            try:
-                child.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                os.killpg(child.pid, signal.SIGKILL)
-                child.wait()
 
 
 if __name__ == "__main__":

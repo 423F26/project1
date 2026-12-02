@@ -2,7 +2,7 @@
 
 This page explains the rules used to shape Zwicky’s financial reports. It is a project methodology, not a regulatory definition or a claim that a company has acted dishonestly.
 
-> **Release status:** Reports are experimental and partial. Complete-document review and table interpretation have not been validated, so Zwicky withholds numeric bias scores. Passage sentiment is a separate feature and is never used as a bias finding or score input.
+> **Release status:** Automated reports are experimental and partial. Numeric bias scores are withheld unless a human has reviewed the complete filing set and its tables and the team has approved English and German calibration. See [finalizing an existing report](OPERATIONS.md#finalize-an-existing-report-after-human-review). Passage sentiment is never used as a bias finding or score input.
 
 ## What counts as bias?
 

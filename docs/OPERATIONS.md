@@ -19,7 +19,9 @@ Zwicky has two separate workflows:
 
 Reports contain **What changed**, **Bias review**, and **Financial risk profile**, with linked source evidence. The company page currently provides report setup; it does not display a complete filing archive, combined assessment, or report history. A saved report has its own report URL.
 
-**All reports remain partial.** Full-document review and table interpretation are not validated, and numeric bias scores are withheld pending complete-coverage validation and approved English/German calibration. A successful run or an empty finding list does not prove neutrality or model quality. Reports are not investment advice.
+**Automated reports remain partial.** The worker does not certify full-document and table review. Numeric bias scores require a completed human review and approved English/German calibration. A successful run or an empty finding list does not prove neutrality or model quality. Reports are not investment advice.
+
+The report page shows which documents were retrieved, how many available passages were processed, why a score is withheld, and which financial risk indicators lack validated evidence. The score explanation links to the [formula and examples](BIAS.md#score-design).
 
 ### German document fallback
 
@@ -164,6 +166,32 @@ The deployment host and target hardware remain the acceptance environment. Befor
 - Review representative English and German filings, including conflicting periods, incomplete pages, tables, unsupported claims, and adversarial source text.
 - Measure citation validity, coverage detection, translation and explanation quality, memory, latency, and recovery under the configured 4 CPU / 8 GiB worker limits.
 - Approve reviewed calibration examples and complete-document coverage before showing any numeric bias score.
+
+### Finalize an existing report after human review
+
+After deploying an app image with this workflow, open a finished partial report and use **Finalize reviewed report**. Anyone admitted by the site's Cloudflare Access policy can finalize reports; keep that policy in front of both the pages and API and keep the origin private. Reviewers need the actual approved English and German calibration references; the form does not approve calibration itself.
+
+Set `biasReviewComplete` to `true` only after evaluating the selected filings for bias, even if no findings are supported. Publication deletes any saved company assessment that cites the previous report version; a later successful report run rebuilds it.
+
+The command-line alternative:
+
+From the project’s Compose directory, use the report ID from `/reports/<id>`:
+
+```sh
+docker compose exec -T analysis-worker python src/review_report.py REPORT_ID > report-review.json
+```
+
+Review every selected original, including tables, footnotes, units and periods. In the generated JSON, enter the reviewer and the actual team-approved calibration references for `en` and `de`. Set each document's `fullDocumentReviewed` and `tablesVerified` to `true` only after checking it. Correct or remove unsupported entries, and add any missed findings with exact source citations. Leave a collection empty only if the review found nothing supported for it. Do not change the generated hashes.
+
+Apply the reviewed JSON from an authorized operator shell:
+
+```sh
+docker compose exec -T analysis-worker python src/review_report.py REPORT_ID --approval /dev/stdin < report-review.json
+```
+
+The command verifies the saved report version, source hashes, anchors, and entries before updating the report and calculating its score. If a filing is missing, pruned, changed, or has unreadable pages, the report cannot be finalized this way. The tool records the human attestation; it does not approve calibration examples itself.
+
+### Benchmark automated reports
 
 The benchmark writes reports and refreshes company data. **Never run it against the live analysis volume.** Use a disposable copy of `analysis_data`, stop the scheduler for that copy, and run it in a worker container with that copy mounted at `/analysis`, for example:
 

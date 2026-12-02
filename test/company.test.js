@@ -190,7 +190,7 @@ test('company history survives restarts without queuing analysis', () => {
 });
 test('company/report APIs validate input, preserve manual execution and isolate source documents', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'company-http-')),
-    s = openAnalysisStore(join(dir, 'db'));
+    s = openAnalysisStore(join(dir, 'analysis.sqlite'));
   try {
     s.catalog.saveSearch({ market: 'US', companies: [fixture()] });
     const id = companyId('US', cik),
@@ -246,7 +246,7 @@ test('company/report APIs validate input, preserve manual execution and isolate 
       '<script>alert(1)</script><table><tr><td onclick="evil()" style="text-align:right;background:url(https://evil.example)">Revenue 123</td></tr></table><iframe src="https://evil.example"></iframe><img src="https://evil.example/pixel">',
     );
     writeFileSync(join(dir, 'library', f.id + '.anchors.json'), '[]');
-    const db = new DatabaseSync(join(dir, 'db'));
+    const db = new DatabaseSync(join(dir, 'analysis.sqlite'));
     db.prepare('INSERT INTO library_documents VALUES(?,?,?,?,?,?,?)').run(
       f.id,
       'html',
@@ -256,6 +256,81 @@ test('company/report APIs validate input, preserve manual execution and isolate 
       100,
       new Date().toISOString(),
     );
+    const reportPayload = {
+      coverage: { reviewed: 2, total: 3, rejected: 1, complete: false },
+      scoreGate: 'approved',
+      score: 70,
+      filings: [{
+        id: f.id,
+        title: 'Example',
+        formType: '10-K',
+        period: '2026',
+        role: 'primary',
+        status: 'retrieved',
+        coverage: { extractionGaps: true },
+      }],
+    };
+    const saveReport = db.prepare('UPDATE report_runs SET status=?,payload=? WHERE id=?');
+    saveReport.run('partial', JSON.stringify(reportPayload), rid);
+    const partial = await req(server, '/reports/' + rid);
+    assert.match(partial.body, /Primary filing: <a href="\/documents\//);
+    assert.match(partial.body, /Some pages could not be read/);
+    assert.match(partial.body, /2 of 3 available passages processed/);
+    assert.match(partial.body, /1 model entries did not pass validation/);
+    assert.match(partial.body, /Full-document and table review has not been validated/);
+    assert.match(partial.body, /No validated value with a unit, period, and source citation/);
+    assert.doesNotMatch(partial.body, /70\/100/);
+    const german = await req(server, '/reports/' + rid + '?lang=de');
+    assert.match(german.body, /2 von 3 verfügbaren Textstellen verarbeitet/);
+    assert.match(german.body, /Wie wird der Score berechnet/);
+
+    reportPayload.coverage.complete = true;
+    reportPayload.filings[0].coverage = { extractionGaps: false, tablesVerified: true };
+    reportPayload.scoreGate = 'awaiting-team-calibration';
+    saveReport.run('complete', JSON.stringify(reportPayload), rid);
+    const pending = await req(server, '/reports/' + rid);
+    assert.match(pending.body, /English and German calibration has not been approved/);
+    assert.doesNotMatch(pending.body, /70\/100/);
+    reportPayload.scoreGate = 'approved';
+    reportPayload.score = 0;
+    saveReport.run('complete', JSON.stringify(reportPayload), rid);
+    assert.match((await req(server, '/reports/' + rid)).body, />Bias score for the selected filings:<\/strong> 0\/100/);
+    const { createHash } = require('node:crypto');
+    const sourcePath = join(dir, 'library', f.id + '.source');
+    const original = readFileSync(sourcePath);
+    const sourceText = 'Reported revenue was 120 million USD.';
+    writeFileSync(sourcePath, sourceText);
+    writeFileSync(join(dir, 'library', f.id + '.anchors.json'), JSON.stringify([
+      { id: 'section-0', text: sourceText, reference: 'Section 1' },
+    ]));
+    reportPayload.filings[0].source = { sha256: createHash('sha256').update(sourceText).digest('hex') };
+    Object.assign(reportPayload, { summary: [], changes: [], findings: [], risks: [] });
+    db.prepare("UPDATE report_runs SET stage='finished',status='partial',payload=? WHERE id=?").run(JSON.stringify(reportPayload), rid);
+    try {
+      const path = `/api/reports/${rid}/review`;
+      const headers = { 'content-type': 'application/json', origin: 'https://localhost' };
+      assert.match((await req(server, `/reports/${rid}`)).body, /Load review template/);
+      assert.match((await req(server, `/reports/${rid}?lang=de`)).body, /Vorlage laden/);
+      assert.equal((await req(server, path, 'POST', {}, { 'content-type': 'application/json' })).status, 403);
+      assert.equal((await req(server, path, 'POST', {}, { ...headers, origin: 'https://evil.example' })).status, 403);
+      const template = await req(server, path, 'POST', {}, headers);
+      assert.equal(template.status, 200, template.body);
+      const approval = JSON.parse(template.body);
+      assert.equal((await req(server, path, 'POST', { approval: null }, headers)).status, 400);
+      assert.equal((await req(server, path, 'POST', { approval }, headers)).status, 422);
+      approval.reviewer = 'Fixture reviewer';
+      approval.calibration = { en: 'fixture-en', de: 'fixture-de' };
+      Object.assign(approval.documents[f.id], { fullDocumentReviewed: true, tablesVerified: true });
+      assert.equal((await req(server, path, 'POST', { approval }, headers)).status, 422);
+      approval.biasReviewComplete = true;
+      const finalized = await req(server, path, 'POST', { approval }, headers);
+      assert.equal(finalized.status, 200, finalized.body);
+      assert.match((await req(server, `/reports/${rid}`)).body, /100\/100/);
+      assert.match((await req(server, `/reports/${rid}?lang=de`)).body, /Menschliche Prüfung durch Fixture reviewer/);
+    } finally {
+      writeFileSync(sourcePath, original);
+      writeFileSync(join(dir, 'library', f.id + '.anchors.json'), '[]');
+    }
     db.close();
     const source = await req(server, '/documents/' + f.id + '/source');
     assert.equal(source.status, 200);

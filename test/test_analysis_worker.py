@@ -6,6 +6,7 @@ from contextlib import nullcontext, redirect_stderr
 from types import SimpleNamespace
 import tempfile
 import unittest
+from urllib.error import HTTPError
 from unittest.mock import patch
 from pathlib import Path
 
@@ -110,6 +111,26 @@ class AnalysisWorkerTests(unittest.TestCase):
         self.assertIn("financial evidence", text)
         with self.assertRaises(worker.Unavailable):
             worker.extract_document(b"too short", "text/plain")
+
+    def test_download_retries_temporary_gateway_errors_without_retry_after(self):
+        url = "https://www.sec.gov/Archives/edgar/data/1/000000000126000001/a.htm"
+        job = {"market": "US", "cik": "0000000001", "accession": "0000000001-26-000001",
+               "filing_url": url}
+        for status, headers, retry in [(503, {}, True), (503, {"Retry-After": "60"}, False), (429, {}, False)]:
+            with self.subTest(status=status, headers=headers):
+                error = worker.Unavailable("publisher unavailable")
+                error.__cause__ = HTTPError(url, status, "test", headers, None)
+                document = (b"filing", "text/html")
+                with patch.object(worker, "download_document", side_effect=[error, document]) as fetch, \
+                     patch.object(worker.time, "sleep") as delay:
+                    if retry:
+                        self.assertEqual(worker.fetch_document(job), document)
+                        delay.assert_called_once_with(1)
+                    else:
+                        with self.assertRaises(worker.Unavailable):
+                            worker.fetch_document(job)
+                        delay.assert_not_called()
+                    self.assertEqual(fetch.call_count, 2 if retry else 1)
 
     def test_german_result_analyzes_linked_documents_not_listing_text(self):
         listing = ("<html><p>" + "listing metadata " * 70 + "</p>"

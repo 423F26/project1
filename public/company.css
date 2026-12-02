@@ -71,7 +71,8 @@ blockquote {
 }
 button,
 input,
-select {
+select,
+textarea {
   min-height: 46px;
   min-width: 0;
   max-width: 100%;
@@ -84,6 +85,9 @@ select {
     400 16px/1.5 Arial,
     Helvetica,
     sans-serif;
+}
+textarea {
+  resize: vertical;
 }
 input::placeholder {
   color: var(--placeholder);
