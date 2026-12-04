@@ -22,4 +22,4 @@ Zwicky runs analysis models locally. The worker image downloads pinned model rev
 
 The report model’s quantized file is built locally from the pinned source checkpoint. The image records its SHA-256 in `/opt/report-model/SHA256SUMS`. Quantization and installation do not establish model accuracy. The [Gemma notice](../licenses/GEMMA-NOTICE.txt) and a copy of the [Gemma Terms](../licenses/GEMMA-TERMS-OF-USE.md) accompany the worker image.
 
-Retain the packages’ included license notices when redistributing images. Automated reports are experimental, partial reviews—not calibrated bias measurements or investment advice. A score is eligible only after the human review and team calibration described in the [financial bias review method](BIAS.md).
+Retain the packages’ included license notices when redistributing images. Automated reports are experimental, partial reviews—not calibrated bias measurements or investment advice. Preliminary scores describe the reviewed material under the [financial bias review method](BIAS.md); they do not verify accuracy or completeness.

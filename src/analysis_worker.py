@@ -15,6 +15,8 @@ import traceback
 import urllib.error
 import urllib.request
 import uuid
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
@@ -137,42 +139,59 @@ def fetch_document(job: sqlite3.Row, target_url: str | None = None) -> tuple[byt
         url = target_url
     headers = {"User-Agent": SEC_AGENT if job["market"] == "US" else "FinancialBiasDetector/0.2.3",
                "Accept": "text/html,application/xhtml+xml,application/pdf,text/plain,application/xml"}
-    try:
-        return download_document(url, headers)
-    except Unavailable as error:
-        cause = error.__cause__
-        if (
-            not isinstance(cause, urllib.error.HTTPError)
-            or cause.code not in (502, 503, 504)
-            or (cause.headers and cause.headers.get("Retry-After"))
-        ):
-            raise
-        time.sleep(1)
-        return download_document(url, headers)
+    return download_document(url, headers)
 
 
 def download_document(url: str, headers: dict[str, str] | None = None) -> tuple[bytes, str]:
     opener = urllib.request.build_opener(SameHostRedirect())
-    try:
-        with opener.open(urllib.request.Request(url, headers=headers or {"User-Agent": "FinancialBiasDetector/0.2.3"}), timeout=20) as response:
-            final = response.geturl()
-            if final.split("/", 3)[:3] != url.split("/", 3)[:3]:
-                raise Unavailable("The filing redirected outside its publisher host.")
-            content_type = response.headers.get_content_type().lower()
-            chunks, size = [], 0
-            while True:
-                block = response.read(64 * 1024)
-                if not block:
-                    break
-                size += len(block)
-                if size > MAX_DOWNLOAD:
-                    raise Unavailable("The filing exceeds the 25 MiB download limit.")
-                chunks.append(block)
-            return b"".join(chunks), content_type
-    except Unavailable:
-        raise
-    except (urllib.error.URLError, TimeoutError, OSError) as error:
-        raise Unavailable("The filing could not be retrieved.") from error
+    for attempt in range(4):
+        try:
+            with opener.open(urllib.request.Request(url, headers=headers or {"User-Agent": "FinancialBiasDetector/0.2.3"}), timeout=20) as response:
+                final = response.geturl()
+                if final.split("/", 3)[:3] != url.split("/", 3)[:3]:
+                    raise Unavailable("The filing redirected outside its publisher host.")
+                content_type = response.headers.get_content_type().lower()
+                chunks, size = [], 0
+                while True:
+                    block = response.read(64 * 1024)
+                    if not block:
+                        break
+                    size += len(block)
+                    if size > MAX_DOWNLOAD:
+                        raise Unavailable("The filing exceeds the 25 MiB download limit.")
+                    chunks.append(block)
+                return b"".join(chunks), content_type
+        except urllib.error.HTTPError as error:
+            with error:
+                retry_after = error.headers.get("Retry-After") if error.headers else None
+                limited = error.code in (429, 503) or error.code == 403 and bool(retry_after)
+                if error.code == 403 and not limited and urlsplit(url).hostname == "www.sec.gov":
+                    try:
+                        message = error.read(4096).decode("utf-8", errors="replace").lower()
+                    except OSError as read_error:
+                        raise Unavailable("The filing could not be retrieved.") from read_error
+                    limited = any(phrase in message for phrase in ("rate threshold", "rate limit", "too many requests"))
+            gateway_retry = error.code in (502, 504) and not retry_after and attempt == 0
+            if not (limited or gateway_retry) or attempt == 3:
+                raise Unavailable("The filing could not be retrieved.") from error
+            delay = 2 ** attempt
+            if retry_after:
+                try:
+                    delay = int(retry_after)
+                except ValueError:
+                    try:
+                        retry_at = parsedate_to_datetime(retry_after)
+                        if retry_at.tzinfo is None:
+                            retry_at = retry_at.replace(tzinfo=timezone.utc)
+                        delay = (retry_at - datetime.now(timezone.utc)).total_seconds()
+                    except (TypeError, ValueError, OverflowError):
+                        pass
+            # shortcut: stop this run for longer publisher cooldowns; use a durable retry queue if needed.
+            if delay > 60:
+                raise Unavailable("The publisher requested a longer retry delay.") from error
+            time.sleep(max(0, delay))
+        except (urllib.error.URLError, TimeoutError, OSError) as error:
+            raise Unavailable("The filing could not be retrieved.") from error
 
 
 def extract_document(data: bytes, content_type: str, *, require_minimum: bool = True) -> str:

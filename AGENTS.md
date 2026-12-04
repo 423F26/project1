@@ -33,7 +33,7 @@ Keep server code in `src/`, app UI in `public/`, and checks in `test/`. Edit the
 ## Working rules
 
 - Reuse existing helpers, patterns, and dependencies. Do not add dependencies, routes, state, hosted models, or external services without explicit authorization.
-- Keep the product boundaries clear: search stores filing metadata; passage sentiment and financial reports are separate; automated reports remain partial, and only complete human review plus team-approved calibration can qualify a report for a numeric bias score. Never imply analysis runs automatically or that results are investment advice. See [Architecture](docs/ARCHITECTURE.md) and the [bias method](docs/BIAS.md).
+- Keep the product boundaries clear: search stores filing metadata; passage sentiment and financial reports are separate; automated reports remain partial and may show a preliminary score limited to validated findings in the reviewed material. Never imply analysis runs automatically or that results are investment advice. See [Architecture](docs/ARCHITECTURE.md) and the [bias method](docs/BIAS.md).
 - Treat filing text and uploads as untrusted. Preserve request limits, source-host validation, same-origin checks, sanitization, CSP, and local-only inference. Read [Architecture](docs/ARCHITECTURE.md) before changing service or security boundaries.
 - Update the relevant canonical guide when behavior, API, deployment, model, or license contracts change. Use [Operations](docs/OPERATIONS.md) for setup, release, recovery, and validation instructions.
 - Add or update a small test for non-trivial behavior. Avoid unrelated cleanup; before deleting a file, check references and confirm it is genuinely unused.

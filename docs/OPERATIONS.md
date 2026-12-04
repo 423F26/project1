@@ -17,9 +17,9 @@ Zwicky has two separate workflows:
 1. **Analyze selected** runs local passage-level sentiment. English uses FinBERT; German passages are translated locally first. The result reports positive, negative, or neutral sentiment. It is not a bias review, fact check, or score.
 2. **Run report manually** on a company page starts a financial report from cached filings. Choose a primary filing and confirm, replace, or omit a suggested earlier filing. A suggestion appears only when saved filing and period details support comparison. The run retrieves selected documents and may take up to an hour of active processing; queue waiting is separate.
 
-Reports contain **What changed**, **Bias review**, and **Financial risk profile**, with linked source evidence. The company page currently provides report setup; it does not display a complete filing archive, combined assessment, or report history. A saved report has its own report URL.
+Reports contain **What changed**, **Bias review**, and **Financial risk profile**, with linked source evidence. The company page opens its latest saved result by default and lists report history below it. A new run leaves the displayed result in place until the reader opens the new result. Where cached metadata supports it, report setup preselects a recent annual or interim filing and an earlier comparable filing.
 
-**Automated reports remain partial.** The worker does not certify full-document and table review. Numeric bias scores require a completed human review and approved English/German calibration. A successful run or an empty finding list does not prove neutrality or model quality. Reports are not investment advice.
+**Automated reports remain partial.** The worker does not certify full-document and table review. Eligible reports show a preliminary bias score for reviewed material only, with an accuracy disclaimer. Automatic review can miss bias or misinterpret disclosures. A successful run or an empty finding list does not prove neutrality or model quality. Reports are not investment advice.
 
 The report page shows which documents were retrieved, how many available passages were processed, why a score is withheld, and which financial risk indicators lack validated evidence. The score explanation links to the [formula and examples](BIAS.md#score-design).
 
@@ -89,7 +89,7 @@ The Gemma source repository is gated. Before publishing worker images, accept th
 | `IMAGE_TAG` | Image release tag; defaults to mutable `latest` |
 | `TLS_KEY_PATH`, `TLS_CERT_PATH` | Required by a direct production start; Compose sets the container paths |
 | `PORT` | Direct start defaults to `8443`; Compose uses `19283` |
-| `RATE_LIMIT` | Defaults to 10 requests per minute per socket source address |
+| `RATE_LIMIT` | Defaults to 600 requests per minute per socket source address |
 | `RSS_DB_PATH` | Feed database path; Compose uses `/data/rss.sqlite` |
 | `ANALYSIS_DATA_DIR` | Shared report and sentiment data directory; Compose sets `/analysis` |
 
@@ -165,31 +165,7 @@ The deployment host and target hardware remain the acceptance environment. Befor
 
 - Review representative English and German filings, including conflicting periods, incomplete pages, tables, unsupported claims, and adversarial source text.
 - Measure citation validity, coverage detection, translation and explanation quality, memory, latency, and recovery under the configured 4 CPU / 8 GiB worker limits.
-- Approve reviewed calibration examples and complete-document coverage before showing any numeric bias score.
-
-### Finalize an existing report after human review
-
-After deploying an app image with this workflow, open a finished partial report and use **Finalize reviewed report**. Anyone admitted by the site's Cloudflare Access policy can finalize reports; keep that policy in front of both the pages and API and keep the origin private. Reviewers need the actual approved English and German calibration references; the form does not approve calibration itself.
-
-Set `biasReviewComplete` to `true` only after evaluating the selected filings for bias, even if no findings are supported. Publication deletes any saved company assessment that cites the previous report version; a later successful report run rebuilds it.
-
-The command-line alternative:
-
-From the project’s Compose directory, use the report ID from `/reports/<id>`:
-
-```sh
-docker compose exec -T analysis-worker python src/review_report.py REPORT_ID > report-review.json
-```
-
-Review every selected original, including tables, footnotes, units and periods. In the generated JSON, enter the reviewer and the actual team-approved calibration references for `en` and `de`. Set each document's `fullDocumentReviewed` and `tablesVerified` to `true` only after checking it. Correct or remove unsupported entries, and add any missed findings with exact source citations. Leave a collection empty only if the review found nothing supported for it. Do not change the generated hashes.
-
-Apply the reviewed JSON from an authorized operator shell:
-
-```sh
-docker compose exec -T analysis-worker python src/review_report.py REPORT_ID --approval /dev/stdin < report-review.json
-```
-
-The command verifies the saved report version, source hashes, anchors, and entries before updating the report and calculating its score. If a filing is missing, pruned, changed, or has unreadable pages, the report cannot be finalized this way. The tool records the human attestation; it does not approve calibration examples itself.
+- Evaluate preliminary scores against reviewed examples in both languages and test complete-document coverage.
 
 ### Benchmark automated reports
 

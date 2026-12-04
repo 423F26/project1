@@ -2,7 +2,6 @@
 const { readFileSync, existsSync } = require('node:fs');
 const { join } = require('node:path');
 const { createHash } = require('node:crypto');
-const { execFile } = require('node:child_process');
 const sanitize = require('sanitize-html');
 const esc = (v) =>
   String(v ?? '').replace(
@@ -90,7 +89,7 @@ try {
   } else localStorage.setItem('pageLanguage',pageData.lang);
 } catch {}
 const languageSelect=document.getElementById('language-select');
-if(languageSelect){languageSelect.value=pageData.lang;languageSelect.addEventListener('change',()=>{const lang=languageSelect.value==='de'?'de':'en';try{localStorage.setItem('pageLanguage',lang)}catch{}const target=new URL(location.href);target.searchParams.set('lang',lang);if(typeof collectSelection==='function')target.searchParams.set('state',JSON.stringify(collectSelection()));if(typeof saveReviewDraft==='function')saveReviewDraft();location.assign(target.pathname+target.search+target.hash)});}
+if(languageSelect){languageSelect.value=pageData.lang;languageSelect.addEventListener('change',()=>{const lang=languageSelect.value==='de'?'de':'en';try{localStorage.setItem('pageLanguage',lang)}catch{}const target=new URL(location.href);target.searchParams.set('lang',lang);if(typeof collectSelection==='function'){target.searchParams.set('state',JSON.stringify(collectSelection()));if(pageData.reportId)target.searchParams.set('report',pageData.reportId);}location.assign(target.pathname+target.search+target.hash)});}
 ${script}
 
 `;
@@ -119,133 +118,271 @@ function evidence(items, lang, reportId, target = 'what-changed') {
     )
     .join('');
 }
-function reportScore(r, p, de) {
-  const label = de ? 'Bias-Score der ausgewählten Einreichungen' : 'Bias score for the selected filings';
-  const verified = p.filings?.length && p.filings.every((filing) =>
-    filing.status === 'retrieved' &&
-    filing.coverage?.extractionGaps === false &&
-    filing.coverage?.tablesVerified === true,
-  );
-  let result;
-  if (r.status !== 'complete' || p.coverage?.complete !== true || !verified) {
-    result = de
-      ? 'Nicht ausgewiesen: Die Prüfung der Dokumente und Tabellen ist nicht vollständig validiert.'
-      : 'Withheld: Full-document and table review has not been validated.';
-  } else if (p.scoreGate !== 'approved') {
-    result = de
-      ? 'Nicht ausgewiesen: Die Kalibrierung für Englisch und Deutsch wurde noch nicht freigegeben.'
-      : 'Withheld: English and German calibration has not been approved.';
-  } else if (Number.isInteger(p.score) && p.score >= 0 && p.score <= 100) {
-    result = `${p.score}/100`;
-  } else {
-    result = de ? 'Kein berechneter Score gespeichert.' : 'No calculated score was saved.';
+function reportText(value, lang) {
+  return String(typeof value === 'string' ? value : value?.[lang] || value?.en || '');
+}
+function reportItems(items) {
+  return Array.isArray(items)
+    ? items.filter((item) => item && typeof item === 'object' && !Array.isArray(item))
+    : [];
+}
+function deduplicate(items, key) {
+  const seen = new Map();
+  for (const item of reportItems(items)) {
+    const signature = key(item);
+    const evidence = Array.isArray(item.evidence) ? item.evidence : [];
+    if (seen.has(signature)) seen.get(signature).evidence.push(...evidence);
+    else seen.set(signature, { ...item, evidence: [...evidence] });
   }
-  const review = p.review
-    ? `<p>${de
-      ? `Menschliche Prüfung durch ${esc(p.review.reviewer)}. Kalibrierungsreferenzen — en: ${esc(p.review.calibration?.en)}; de: ${esc(p.review.calibration?.de)}.`
-      : `Human review recorded by ${esc(p.review.reviewer)}. Calibration references — en: ${esc(p.review.calibration?.en)}; de: ${esc(p.review.calibration?.de)}.`}</p>`
-    : '';
-  return `<p><strong>${label}:</strong> ${result}</p>${review}
-    <details><summary>${de ? 'Wie wird der Score berechnet?' : 'How is the score calculated?'}</summary>
-    <p>${de
-      ? '100 steht für die geringste, 0 für die stärkste festgestellte Verzerrung. Abzüge beruhen auf Sprache, Lenkung und finanzieller Bedeutung und werden nach Beleglage und Wiederholung gewichtet.'
-      : '100 means the least detected bias and 0 the most. Penalties depend on language, steering, and financial importance, weighted by evidence and repetition.'}
-    <a href="https://github.com/423F26/project1/blob/main/docs/BIAS.md#score-design">${de ? 'Formel und Beispiele' : 'Formula and examples'}</a></p></details>`;
+  return [...seen.values()];
+}
+function reportFindings(payload) {
+  return deduplicate(payload?.findings, (f) =>
+    JSON.stringify([
+      ...[f.title, f.explanation, f.uncertainty].flatMap((value) =>
+        ['en', 'de'].map((lang) => reportText(value, lang).trim().replace(/\s+/g, ' ').toLowerCase()),
+      ),
+      f.category, f.label, f.language, f.steering, f.importance,
+      f.prominent_repetition,
+    ]),
+  );
+}
+function reportPayload(r) {
+  try {
+    return typeof r?.payload === 'string' ? JSON.parse(r.payload) : r?.payload;
+  } catch {
+    return null;
+  }
 }
 function reportBody(r, lang) {
   const de = lang === 'de',
-    p = r.payload ? JSON.parse(r.payload) : null;
-  if (!p)
-    return `<h1>${de ? 'Bericht' : 'Report'}</h1><p>${stateText(r.status, lang)}</p><p>${esc(r.error)}</p><p id="status" role="status">${r.stage !== r.status && ['queued', 'running'].includes(r.status) ? stateText(r.stage, lang) : ''}</p>`;
-  const filings = p.filings || [];
-  const roles = de
-    ? { primary: 'Haupteinreichung', prior: 'Vergleichseinreichung', context: 'Kontext' }
-    : { primary: 'Primary filing', prior: 'Prior filing', context: 'Context' };
-  const { reviewed, total, rejected } = p.coverage || {};
-  const comparisonUnavailable = !r.prior_id
-    ? (de ? 'Keine Vergleichseinreichung ausgewählt.' : 'No prior filing was selected.')
-    : (de ? 'Keine validierten vergleichbaren Änderungen verfügbar.' : 'No validated comparable changes available.');
-  const coverage = Number.isInteger(reviewed) && Number.isInteger(total)
-    ? `<p>${de ? `${reviewed} von ${total} verfügbaren Textstellen verarbeitet.` : `${reviewed} of ${total} available passages processed.`} ${Number.isInteger(rejected) && rejected > 0 ? (de ? `${rejected} Modellbeiträge haben die Validierung nicht bestanden.` : `${rejected} model entries did not pass validation.`) : ''}</p>`
+    p = reportPayload(r);
+  const active =
+      r.stage !== r.status && ['queued', 'running'].includes(r.status),
+    stage = active ? stateText(r.stage, lang) : '',
+    metadata = `<p class="report-meta">${de ? 'Erstellt' : 'Created'}: ${esc(r.created_at)} · ${de ? 'Status' : 'Status'}: ${stateText(r.status, lang)}</p>`,
+    status = `<p id="report-status" role="status">${stage}</p>`;
+  if (!p || typeof p !== 'object' || Array.isArray(p))
+    return `<div class="report-fragment">${metadata}${status}${r.error ? `<p>${esc(r.error)}</p>` : ''}</div>`;
+
+  const localized = (value) => reportText(value, lang),
+    text = (value) => esc(localized(value)),
+    keyText = (value) =>
+      localized(value).trim().replace(/\s+/g, ' ').toLowerCase(),
+    filings = reportItems(p.filings),
+    coverage =
+      p.coverage && typeof p.coverage === 'object' && !Array.isArray(p.coverage)
+        ? p.coverage
+        : null,
+    count = (value) =>
+      Number.isSafeInteger(value) && value >= 0 ? value : null,
+    reviewed = count(coverage?.reviewed),
+    total = count(coverage?.total),
+    rejected = count(coverage?.rejected),
+    reportId = encodeURIComponent(r.id || '');
+  const seenEvidence = new Set(),
+    renderEvidence = (items, target = 'what-changed') => {
+    const unique = [];
+    for (const item of Array.isArray(items) ? items : []) {
+      if (
+        !item ||
+        typeof item !== 'object' ||
+        !/^[a-f0-9]{64}$/.test(item.filingId || '') ||
+        typeof item.quote !== 'string' ||
+        !item.quote.trim()
+      )
+        continue;
+      const key = JSON.stringify([
+        target,
+        item.filingId,
+        item.anchor || '',
+        item.quote,
+      ]);
+      if (seenEvidence.has(key)) continue;
+      seenEvidence.add(key);
+      unique.push(item);
+    }
+    return evidence(unique, lang, reportId, target);
+  };
+  const paragraphs = (value, seen) => {
+    const raw = localized(value),
+      key = raw.trim().replace(/\s+/g, ' ').toLowerCase();
+    if (!key || seen.has(key)) return '';
+    seen.add(key);
+    return `<p>${esc(raw)}</p>`;
+  };
+  const selected = filings.length
+    ? `<p class="report-label">${de ? 'Ausgewählte Dokumente und Zeiträume' : 'Selected filings and periods'}</p><ul class="report-filings">${filings
+        .map((f) => {
+          const id =
+              typeof f.id === 'string' && /^[a-f0-9]{64}$/.test(f.id)
+                ? f.id
+                : '',
+            role =
+              f.role === 'primary'
+                ? de
+                  ? 'Hauptdokument'
+                  : 'Primary filing'
+                : f.role === 'prior'
+                  ? de
+                    ? 'Vergleichsdokument'
+                    : 'Prior filing'
+                  : f.role === 'context'
+                    ? de
+                      ? 'Kontext'
+                      : 'Context'
+                    : '',
+            label = [f.formType, f.title].filter(Boolean).map(esc).join(' · '),
+            period = f.period || f.reportDate || f.filedAt || '—';
+          return `<li>${role ? `<strong>${role}</strong> · ` : ''}${id && f.status !== 'unavailable' ? `<a href="/documents/${id}?report=${reportId}&amp;lang=${lang}">${label || esc(f.id)}</a>` : label || esc(f.id)} · ${de ? 'Zeitraum' : 'Period'}: ${esc(period)}${f.status ? ` · ${stateText(f.status, lang)}` : ''}${f.error ? ` · ${esc(f.error)}` : ''}${f.coverage?.extractionGaps ? (de ? ' · Nicht alle Seiten waren lesbar.' : ' · Some pages could not be read.') : ''}</li>`;
+        })
+        .join('')}</ul>`
+    : `<p class="report-label">${de ? 'Ausgewählte Dokumente: nicht verfügbar.' : 'Selected filings: unavailable.'}</p>`;
+  let coverageText;
+  if (reviewed !== null && total !== null) {
+    coverageText = de
+      ? `Abdeckung: ${reviewed} von ${total} Textabschnitten geprüft.`
+      : `Coverage: ${reviewed} of ${total} passages reviewed.`;
+  } else {
+    coverageText = de
+      ? 'Abdeckungsdaten sind in diesem älteren Bericht nicht verfügbar.'
+      : 'Coverage information is not available in this legacy report.';
+  }
+  if (coverage?.complete === false)
+    coverageText += de
+      ? ' Die Vollständigkeit des Dokuments wurde nicht validiert.'
+      : ' Full-document completeness has not been validated.';
+  else if (coverage?.complete === true)
+    coverageText += de
+      ? ' Die Abdeckung ist als vollständig markiert.'
+      : ' Coverage is marked complete.';
+  if (rejected > 0)
+    coverageText += de
+      ? ` Zurückgewiesene Elemente: ${rejected}.`
+      : ` Rejected items: ${rejected}.`;
+
+  const score = preliminaryScore(p),
+    scoreMarkup =
+      score !== null
+        ? `<p class="report-score"><strong>${de ? 'Vorläufiger Bias-Score für das erfasste Material' : 'Preliminary bias score for covered material'}: ${score}/100.</strong> ${de ? '100 bedeutet am wenigsten erkannten Bias, 0 am meisten. Die automatische Prüfung kann Bias übersehen oder Offenlegungen falsch einordnen. Der Score gilt nur für das erfasste Material; er bestätigt weder Richtigkeit noch Vollständigkeit der Unterlagen, ist kein unternehmensweiter Score und keine Anlageberatung.' : "100 means least detected bias; 0 means most. Automated review may miss bias or misinterpret disclosures. This score applies only to covered material; it does not verify the filings' accuracy or completeness, is not a company-wide score, and is not investment advice."}</p>`
+        : `<p class="report-score">${de ? 'Bias-Score nicht verfügbar' : 'Bias score unavailable'}: ${
+            p.scoreGate === 'no-reviewed-content'
+                ? de
+                  ? 'Kein auswertbares Material wurde geprüft.'
+                  : 'No reviewable material was analyzed.'
+                : p.scoreGate === 'rejected-output'
+                  ? de
+                    ? 'Score-relevante Modellausgaben haben die Quellenvalidierung nicht bestanden.'
+                    : 'Score-relevant model output did not pass source validation.'
+              : coverage?.complete === false
+                  ? de
+                    ? 'Die Prüfungsabdeckung ist unvollständig.'
+                    : 'review coverage is incomplete.'
+                  : de
+                    ? 'Der Grund ist in diesem älteren Bericht nicht dokumentiert.'
+                    : 'reason not recorded in this legacy report.'
+          }</p>`;
+  const whatText = new Set(),
+    summary = deduplicate(p.summary, (x) => keyText(x.text)),
+    changes = deduplicate(p.changes, (x) =>
+      JSON.stringify([
+        keyText(x.text),
+        x.delta ?? '',
+        x.unit ?? '',
+        x.periods ?? '',
+      ]),
+    ),
+    summaryHtml =
+      summary
+        .map(
+          (x) =>
+            `${paragraphs(x.text, whatText)}${renderEvidence(x.evidence)}`,
+        )
+        .join('') ||
+      `<p>${de ? 'Zusammenfassung nicht verfügbar.' : 'Summary unavailable.'}</p>`,
+    changeHtml =
+      changes
+        .map((x) => {
+          const delta =
+            x.delta !== undefined && x.delta !== null && x.delta !== ''
+              ? `<p>${de ? 'Absolute Änderung' : 'Absolute change'}: ${esc(x.delta)} ${/^(%|percent|prozent)$/i.test(x.unit || '') ? (de ? 'Prozentpunkte' : 'percentage points') : esc(x.unit || '')}${x.periods ? ` (${esc(x.periods)})` : ''}</p>`
+              : '';
+          return `${paragraphs(x.text, whatText)}${delta}${renderEvidence(x.evidence)}`;
+        })
+        .join('') ||
+      `<p>${de ? 'Keine validierten vergleichbaren Änderungen verfügbar.' : 'No validated comparable changes available.'}</p>`,
+    findings = reportFindings(p),
+    findingHtml = findings.length
+      ? findings
+          .map((f, i) => {
+            const findingText = new Set();
+            const label =
+              f.label === 'supported finding'
+                ? de
+                  ? 'Belegter Befund'
+                  : 'Supported finding'
+                : de
+                  ? 'Möglicher Anlass zur Sorge'
+                  : 'Potential concern';
+            return `<article id="finding-${i}"><h3>${text(f.title) || (de ? 'Befund' : 'Finding')}</h3><p>${label}</p>${paragraphs(f.explanation, findingText)}${paragraphs(f.uncertainty, findingText)}${f.language !== undefined || f.steering !== undefined || f.importance !== undefined ? `<p>${de ? 'Bewertungen (Sprache / Lenkung / finanzielle Bedeutung)' : 'Ratings (language / steering / financial importance)'}: ${esc(f.language ?? '—')} / ${esc(f.steering ?? '—')} / ${esc(f.importance ?? '—')}</p>` : ''}${renderEvidence(f.evidence, `finding-${i}`)}</article>`;
+          })
+          .join('')
+      : `<p>${de ? 'Keine validierten Befunde. Dies belegt keine Neutralität.' : 'No validated findings. This does not establish neutrality.'}</p>`;
+  const categories = {
+    liquidity: de ? 'Liquidität und Verpflichtungen' : 'Liquidity and obligations',
+    leverage: de ? 'Verschuldung' : 'Debt and leverage',
+    cash_flow: de ? 'Cashflow' : 'Cash flow',
+    market_exposure: de ? 'Marktrisiken' : 'Market exposure',
+  };
+  const risks = deduplicate(p.risks, (x) =>
+      JSON.stringify([
+        x.category || '',
+        keyText(x.text),
+        keyText(x.definition),
+        x.value ?? '',
+        x.unit ?? '',
+        x.period ?? '',
+      ]),
+    ),
+    unavailable = [],
+    riskHtml = Object.entries(categories)
+      .map(([category, label]) => {
+        const entries = risks.filter((x) => x.category === category);
+        if (!entries.length) {
+          unavailable.push(label);
+          return '';
+        }
+        const entryText = new Set();
+        return `<article class="report-risk-category"><h3>${label}</h3>${entries
+          .map((x) => {
+            const values = [
+              [de ? 'Wert' : 'Value', x.value],
+              [de ? 'Einheit' : 'Unit', x.unit],
+              [de ? 'Zeitraum' : 'Period', x.period],
+            ].filter(([, value]) => value !== undefined && value !== null && value !== '');
+            const labeledValues = values.length
+              ? `<p>${values.map(([label, value]) => `${label}: ${esc(value)}`).join(' · ')}</p>`
+              : '';
+            return `${paragraphs(x.text, entryText)}${labeledValues}${paragraphs(x.definition, entryText)}${renderEvidence(x.evidence, 'financial-risk')}`;
+          })
+          .join('')}</article>`;
+      })
+      .join('');
+  const unavailableHtml = unavailable.length
+    ? `<p class="report-unavailable">${de ? 'Nicht verfügbare Kategorien' : 'Unavailable categories'}: ${unavailable.join('; ')}.</p>`
     : '';
-  return `<h1>${de ? 'Unternehmensbericht' : 'Company report'}</h1><p>${esc(r.created_at)} · ${stateText(r.status, lang)}</p><p id="status" role="status">${r.stage !== r.status && ['queued', 'running'].includes(r.status) ? stateText(r.stage, lang) : ''}</p>
-  <section aria-labelledby="report-sources"><h2 id="report-sources">${de ? 'Dokumente und Prüfumfang' : 'Documents and review coverage'}</h2>
-  ${filings.length ? `<ul>${filings.map((f) => {
-    const name = `${esc(f.formType)} ${esc(f.title)} (${esc(f.period)})`;
-    const document = f.status === 'retrieved' ? `<a href="/documents/${esc(f.id)}?report=${esc(r.id)}&lang=${lang}">${name}</a>` : name;
-    return `<li><p>${roles[f.role] ? `${roles[f.role]}: ` : ''}${document} · ${stateText(f.status, lang)}${f.error ? ` — ${esc(f.error)}` : ''}${f.coverage?.extractionGaps ? (de ? ' · Nicht alle Seiten waren lesbar.' : ' · Some pages could not be read.') : ''}</p></li>`;
-  }).join('')}</ul>` : `<p>${de ? 'Keine Dokumentdetails gespeichert.' : 'No document details were saved.'}</p>`}
-  ${coverage}<p>${bilingual(p.limits, lang)}</p>${r.error ? `<p>${esc(r.error)}</p>` : ''}</section>
-  <section id="what-changed"><h2>${de ? 'Was hat sich geändert?' : 'What changed'}</h2>${(p.summary || []).map((x) => `<p>${bilingual(x.text, lang)}</p>${evidence(x.evidence, lang, r.id)}`).join('') || `<p>${de ? 'Keine validierten Offenlegungen für die Zusammenfassung.' : 'No validated disclosures for the summary.'}</p>`}${(p.changes || []).map((x) => `<p>${bilingual(x.text, lang)}</p>${x.delta !== undefined ? `<p>${de ? 'Absolute Änderung' : 'Absolute change'}: ${esc(x.delta)} ${/^(%|percent|prozent)$/i.test(x.unit) ? (de ? 'Prozentpunkte' : 'percentage points') : esc(x.unit)} (${esc(x.periods)})</p>` : ''}${evidence(x.evidence, lang, r.id)}`).join('') || `<p>${comparisonUnavailable}</p>`}</section>
-  <section id="bias-review"><h2>${de ? 'Bias-Prüfung' : 'Bias review'}</h2>${reportScore(r, p, de)}${(p.findings || []).map((f, i) => `<article id="finding-${i}"><h3>${bilingual(f.title, lang)}</h3><p>${f.label === 'supported finding' ? (de ? 'Belegter Befund' : 'Supported finding') : de ? 'Möglicher Anlass zur Sorge' : 'Potential concern'}</p><p>${bilingual(f.explanation, lang)}</p><p>${bilingual(f.uncertainty, lang)}</p><p>${de ? 'Bewertungen (Sprache / Lenkung / finanzielle Bedeutung)' : 'Ratings (language / steering / financial importance)'}: ${esc(f.language)} / ${esc(f.steering)} / ${esc(f.importance)}</p>${evidence(f.evidence, lang, r.id, `finding-${i}`)}</article>`).join('') || `<p>${de ? 'Keine validierten Befunde. Dies belegt keine Neutralität.' : 'No validated findings. This does not establish neutrality.'}</p>`}</section>
-  <section id="financial-risk"><h2>${de ? 'Finanzielles Risikoprofil' : 'Financial risk profile'}</h2>${[
-    'liquidity',
-    'leverage',
-    'cash_flow',
-    'market_exposure',
-  ]
-    .map(
-      (k) =>
-        `<article><h3>${{ liquidity: de ? 'Liquidität und Verpflichtungen' : 'Liquidity and obligations', leverage: de ? 'Verschuldung' : 'Debt and leverage', cash_flow: de ? 'Cashflow' : 'Cash flow', market_exposure: de ? 'Marktrisiken' : 'Market exposure' }[k]}</h3>${
-          (p.risks || [])
-            .filter((x) => x.category === k)
-            .map(
-              (x) =>
-                `<p>${bilingual(x.text, lang)} — ${esc(x.value)} ${esc(x.unit)} · ${esc(x.period)}</p><p>${bilingual(x.definition, lang)}</p>${evidence(x.evidence, lang, r.id, 'financial-risk')}`,
-            )
-            .join('') || `<p>${de ? 'Kein validierter Wert mit Einheit, Zeitraum und Beleg.' : 'No validated value with a unit, period, and source citation.'}</p>`
-        }</article>`,
-    )
-    .join('')}</section>`;
+  return `<div class="report-fragment">${metadata}${status}${selected}<p class="report-coverage">${esc(coverageText)}</p>${p.limits ? `<p class="muted">${text(p.limits)}</p>` : ''}${r.error ? `<p>${esc(r.error)}</p>` : ''}
+  <section id="what-changed" aria-labelledby="what-changed-title"><h2 id="what-changed-title">${de ? 'Was hat sich geändert?' : 'What changed'}</h2>${summaryHtml}${changeHtml}</section>
+  <section id="bias-review" aria-labelledby="bias-review-title"><h2 id="bias-review-title">${de ? 'Bias-Prüfung' : 'Bias review'}</h2>${scoreMarkup}<p><a href="https://github.com/423F26/project1/blob/main/docs/BIAS.md#score-design">${de ? 'Formel und Beispiele' : 'Scoring formula and examples'}</a></p>${findingHtml}</section>
+  <section id="financial-risk" aria-labelledby="financial-risk-title"><h2 id="financial-risk-title">${de ? 'Finanzielles Risikoprofil' : 'Financial risk profile'}</h2>${riskHtml}${unavailableHtml}</section></div>`;
 }
-const reviewScript = `
-const reviewJson = document.getElementById('review-json');
-const reviewMessage = document.getElementById('review-message');
-const loadReview = document.getElementById('review-load');
-const finalizeReview = document.getElementById('review-finalize');
-const draftKey = 'report-review:' + location.pathname;
-try {
-  reviewJson.value = sessionStorage.getItem(draftKey) || '';
-  sessionStorage.removeItem(draftKey);
-} catch {}
-function saveReviewDraft() {
-  try { sessionStorage.setItem(draftKey, reviewJson.value); } catch {}
+function preliminaryScore(payload) {
+  return payload?.scoreGate === 'preliminary' &&
+    payload.coverage?.reviewed > 0 &&
+    Number.isInteger(payload.score) && payload.score >= 0 && payload.score <= 100
+    ? payload.score
+    : null;
 }
-async function submitReview(finalize) {
-  loadReview.disabled = true;
-  finalizeReview.disabled = true;
-  reviewMessage.textContent = pageData.lang === 'de' ? 'Wird verarbeitet…' : 'Working…';
-  try {
-    const approval = finalize ? JSON.parse(reviewJson.value) : null;
-    const response = await fetch('/api' + location.pathname + '/review', {
-      method: 'POST',
-      headers: {'content-type': 'application/json'},
-      body: JSON.stringify(finalize ? {approval} : {})
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error);
-    if (finalize) location.reload();
-    else { reviewJson.value = JSON.stringify(result, null, 2); reviewJson.focus(); }
-    reviewMessage.textContent = '';
-  } catch (error) { reviewMessage.textContent = error.message; }
-  finally { loadReview.disabled = false; finalizeReview.disabled = false; }
-}
-loadReview.addEventListener('click', () => submitReview(false));
-finalizeReview.addEventListener('click', () => submitReview(true));
-`;
-function reviewPanel(de) {
-  return `<section><h2>${de ? 'Prüfung abschließen' : 'Finalize reviewed report'}</h2>
-    <ol><li>${de ? 'Öffnen Sie oben alle Originale. Prüfen Sie Text, Tabellen, Fußnoten, Einheiten und Zeiträume.' : 'Open every original above. Review the full text, tables, footnotes, units, and periods.'}</li>
-    <li>${de ? 'Laden Sie die Vorlage. Tragen Sie Ihren Namen und die freigegebenen Kalibrierungsnachweise für en und de ein.' : 'Load the template. Enter your name and the team-approved calibration references for en and de.'}</li>
-    <li>${de ? 'Setzen Sie fullDocumentReviewed und tablesVerified für jedes geprüfte Dokument auf true. Korrigieren Sie alle vier Ergebnislisten und lassen Sie die Prüfsummen unverändert.' : 'Set fullDocumentReviewed and tablesVerified to true for each checked filing. Correct all four result lists, keeping exact citations. Leave the hashes unchanged.'}</li>
-    <li>${de ? 'Setzen Sie biasReviewComplete erst nach einer vollständigen Bias-Prüfung auf true. Schließen Sie den Bericht ab, um den Score anzuzeigen.' : 'Set biasReviewComplete to true only after completing the bias review. Finalize to publish the score.'}</li></ol>
-    <button id="review-load" type="button">${de ? 'Vorlage laden' : 'Load review template'}</button>
-    <p><label for="review-json">${de ? 'Prüfung (JSON)' : 'Review (JSON)'}</label></p>
-    <textarea id="review-json" rows="14" style="width:100%;max-width:100%"></textarea>
-    <p><button id="review-finalize" type="button">${de ? 'Bericht abschließen' : 'Finalize report'}</button></p>
-    <p id="review-message" role="status"></p></section>`;
-}
-const reportScript = `if(['queued','running'].includes(pageData.status)){async function poll(){try{const response=await fetch('/api/report-runs/'+location.pathname.split('/').pop()+'?status=1');if(!response.ok)throw Error(pageData.lang==='de'?'Status nicht verfügbar.':'Status unavailable.');const run=await response.json();document.getElementById('status').textContent=(run.stage === run.status ? '' : pageData.labels[run.stage]||run.stage)+(run.error?': '+run.error:'');if(!['queued','running'].includes(run.status)){location.reload();return;}}catch(error){document.getElementById('status').textContent=error.message;}setTimeout(poll,15000);}setTimeout(poll,15000);}`;
 async function handleCompanyRequest({
   request,
   response,
@@ -287,40 +424,6 @@ async function handleCompanyRequest({
   const lang = url.searchParams.get('lang') === 'de' ? 'de' : 'en',
     de = lang === 'de';
   try {
-    const review = /^\/api\/reports\/([a-f0-9-]{36})\/review$/.exec(path);
-    if (review && request.method === 'POST') {
-      if (request.headers.origin !== `https://${request.headers.host}` ||
-          request.headers['sec-fetch-site'] === 'cross-site')
-        return sendJson(403, { error: 'Cross-origin request rejected.' });
-      if (!/^application\/json(?:\s*;|$)/i.test(request.headers['content-type'] || ''))
-        return sendJson(415, { error: 'Expected JSON.' });
-      response.requestDeadline = setTimeout(() => request.destroy(), 30000);
-      response.requestDeadline.unref();
-      const body = await readJsonBody(request, 8 * 1024 * 1024);
-      if (!body || typeof body !== 'object' || Array.isArray(body) ||
-          ('approval' in body && (!body.approval || typeof body.approval !== 'object' || Array.isArray(body.approval))))
-        return sendJson(400, { error: 'Expected a review object.' });
-      const { approval } = body;
-      const args = ['-B', join(__dirname, 'review_report.py'), review[1]];
-      if (approval != null) args.push('--approval', '-');
-      const dataDir = options.analysisDataDir || '/analysis';
-      return await new Promise((resolve) => {
-        const child = execFile('python3', args, {
-          timeout: 20000,
-          maxBuffer: 8 * 1024 * 1024,
-          env: { PATH: process.env.PATH, ANALYSIS_DATA_DIR: dataDir, ANALYSIS_DB_PATH: join(dataDir, 'analysis.sqlite') },
-        }, (error, stdout, stderr) => {
-          if (error) return resolve(sendJson(422, { error: stderr.trim() || 'Review could not be processed.' }));
-          try {
-            resolve(sendJson(200, approval == null ? JSON.parse(stdout) : { finalized: true }));
-          } catch {
-            resolve(sendJson(502, { error: 'Review returned an invalid response.' }));
-          }
-        });
-        child.stdin.on('error', () => {});
-        child.stdin.end(approval == null ? undefined : JSON.stringify(approval));
-      });
-    }
     if (path === '/api/report-runs' && request.method === 'POST') {
       if (
         (request.headers.origin &&
@@ -378,11 +481,14 @@ async function handleCompanyRequest({
       });
       if (!c) return send(404, 'Company not found.\n');
       if (company[1]) return sendJson(200, c);
-      const selection = selectionFor(
-        catalog,
-        c.id,
-        url.searchParams.get('state'),
-      );
+      const reportId = url.searchParams.get('report');
+      if (reportId && !uuidPattern.test(reportId)) return send(400, 'Invalid report selection.\n');
+      const selectedReport = reportId ? catalog.report(reportId) : catalog.latestReport(c.id);
+      if (reportId && selectedReport?.company_id !== c.id)
+        return send(404, 'Report not found for this company.\n');
+      const selection = url.searchParams.has('state')
+        ? selectionFor(catalog, c.id, url.searchParams.get('state'))
+        : catalog.defaultReportSelection(c.id);
       const available = new Map(c.filings.map((f) => [f.id, f]));
       for (const id of [selection.primaryId, selection.priorId].filter(Boolean))
         available.set(id, catalog.filing(id));
@@ -393,11 +499,16 @@ async function handleCompanyRequest({
               `<option value="${f.id}" data-filed-at="${esc(f.filed_at)}" data-report-date="${esc(f.report_date)}" data-form-type="${esc(f.form_type)}"${f.id === selected ? ' selected' : ''}>${esc(f.form_type)} · ${esc(f.title)} · ${esc(f.report_date || f.filed_at || '—')}</option>`,
           )
           .join('');
-      const body = `<h1>${esc(c.name)}</h1><p class="muted">${c.market === 'US' ? `${de ? 'Vereinigte Staaten' : 'United States'} · ${esc(c.ticker)} · CIK ${esc(c.identity)}` : de ? 'Deutschland' : 'Germany'}</p><section><h2>${de ? 'Bericht manuell starten' : 'Run report manually'}</h2><div class="controls"><label>${de ? 'Hauptdokument' : 'Primary filing'}<select id="primary"><option value="">${de ? 'Auswählen' : 'Choose filing'}</option>${opts(selection.primaryId)}</select></label><label>${de ? 'Vergleich bestätigen oder weglassen' : 'Confirm or omit prior filing'}<select id="prior"${selection.primaryId ? '' : ' disabled'}><option value="">${de ? 'Kein Vergleich' : 'No comparison'}</option>${opts(selection.priorId)}</select></label></div><p>${de ? 'Wählen Sie das Hauptdokument und optional einen Vergleichszeitraum. Ein passender früherer Bericht kann vorgeschlagen werden.' : 'Choose a primary filing and optionally a prior period for comparison. A matching earlier filing may be suggested.'}</p><div class="report-actions"><button id="run" class="primary-action">${de ? 'Auswahl bestätigen und Bericht starten' : 'Confirm selection and run report'}</button></div><div id="report-output" aria-live="polite"></div><p id="status" role="status"></p></section>`;
+      const historyLink = (id) => esc(new URLSearchParams({ lang, report: id, state: JSON.stringify(selection) }));
+      const history = c.reports.length || reportOffset
+        ? `<section><h2>${de ? 'Gespeicherte Berichte' : 'Saved reports'}</h2><ul>${c.reports.map((report) => `<li><a data-keep-selection href="?${historyLink(report.id)}">${esc(report.created_at)}</a> · ${stateText(report.status, lang)}</li>`).join('')}</ul>${[reportOffset ? Math.max(0, reportOffset - 20) : null, reportOffset + 20 < c.reportTotal ? reportOffset + 20 : null].map((next, i) => next === null ? '' : `<a data-keep-selection href="?${esc(new URLSearchParams({lang, ...(selectedReport ? { report: selectedReport.id } : {}), reportOffset: next, state: JSON.stringify(selection)}))}">${i ? (de ? 'Ältere Berichte' : 'Older reports') : (de ? 'Neuere Berichte' : 'Newer reports')}</a>`).join(' ')}</section>`
+        : '';
+      const report = selectedReport ? reportBody(selectedReport, lang) : `<p>${de ? 'Noch kein gespeicherter Bericht.' : 'No saved report yet.'}</p>`;
+      const body = `<h1>${esc(c.name)}</h1><p class="muted">${c.market === 'US' ? `${de ? 'Vereinigte Staaten' : 'United States'} · ${esc(c.ticker)} · CIK ${esc(c.identity)}` : de ? 'Deutschland' : 'Germany'}</p>${report}${history}<section><h2>${de ? 'Bericht manuell starten' : 'Run report manually'}</h2><div class="controls"><label>${de ? 'Hauptdokument' : 'Primary filing'}<select id="primary"><option value="">${de ? 'Auswählen' : 'Choose filing'}</option>${opts(selection.primaryId)}</select></label><label>${de ? 'Vergleich bestätigen oder weglassen' : 'Confirm or omit prior filing'}<select id="prior"${selection.primaryId ? '' : ' disabled'}><option value="">${de ? 'Kein Vergleich' : 'No comparison'}</option>${opts(selection.priorId)}</select></label></div><p>${de ? 'Wählen Sie das Hauptdokument und optional einen Vergleichszeitraum. Ein passender früherer Bericht kann vorgeschlagen werden.' : 'Choose a primary filing and optionally a prior period for comparison. A matching earlier filing may be suggested.'}</p><div class="report-actions"><button id="run" class="primary-action">${de ? 'Auswahl bestätigen und Bericht starten' : 'Confirm selection and run report'}</button></div><p id="status" role="status"></p><a id="new-report-link" hidden>${de ? 'Bericht öffnen' : 'Open report'}</a></section>`;
       const p = page(
         c.name,
         body,
-        { lang, id: c.id, selection },
+        { lang, id: c.id, selection, reportId: selectedReport?.id, reportStatus: selectedReport?.status, labels: Object.fromEntries(Object.entries(states).map(([key, labels]) => [key, labels[de ? 1 : 0]])) },
         companyScript,
       );
       return send(200, p.html, {
@@ -407,38 +518,19 @@ async function handleCompanyRequest({
     }
     const report = /^\/(api\/report-runs|reports)\/([a-f0-9-]{36})$/.exec(path);
     if (report) {
-      const r =
-        url.searchParams.get('status') === '1'
-          ? catalog.reportStatus(report[2])
-          : catalog.report(report[2]);
+      const legacy = report[1] === 'reports';
+      const r = legacy || url.searchParams.get('status') === '1'
+        ? catalog.reportStatus(report[2])
+        : catalog.report(report[2]);
       if (!r) return send(404, 'Report not found.\n');
-      if (report[1].startsWith('api') && url.searchParams.get('render') === '1')
-        return sendJson(200, { html: reportBody(r, lang) });
-      if (report[1].startsWith('api'))
-        return sendJson(200, {
-          ...r,
-          payload: r.payload ? JSON.parse(r.payload) : null,
-        });
-      const canReview = r.status === 'partial' && r.stage === 'finished' && !!r.payload;
-      const p = page(
-        'Company report',
-        `<p><a href="/companies/${r.company_id}?lang=${lang}">${de ? 'Zum Unternehmen' : 'Back to company'}</a></p>${reportBody(r, lang)}${canReview ? reviewPanel(de) : ''}`,
-        {
-          lang,
-          status: r.status,
-          labels: Object.fromEntries(
-            Object.entries(states).map(([key, labels]) => [
-              key,
-              labels[de ? 1 : 0],
-            ]),
-          ),
-        },
-        reportScript + (canReview ? reviewScript : ''),
-      );
-      return send(200, p.html, {
-        'content-type': 'text/html; charset=utf-8',
-        'content-security-policy': p.csp,
+      if (legacy) return send(302, '', {
+        location: `/companies/${r.company_id}?${new URLSearchParams({report: r.id, lang})}`,
       });
+      if (url.searchParams.get('render') === '1')
+        return sendJson(200, { html: reportBody(r, lang) });
+      const payload = reportPayload(r);
+      if (payload?.score != null) payload.score = preliminaryScore(payload);
+      return sendJson(200, { ...r, payload: payload || null });
     }
     const document = /^\/documents\/([a-f0-9]{64})(\/source)?$/.exec(path);
     if (document) {
@@ -510,19 +602,17 @@ async function handleCompanyRequest({
         );
       } catch {}
       const rid = url.searchParams.get('report'),
-        r = uuidPattern.test(rid || '') ? catalog.report(rid) : null,
-        payload = r?.payload ? JSON.parse(r.payload) : null;
+         run = uuidPattern.test(rid || '') ? catalog.report(rid) : null,
+         r = run?.company_id === f.company_id ? run : null,
+         payload = reportPayload(r);
       const entries = [];
       for (const key of ['summary', 'changes', 'findings', 'risks'])
-        for (const [i, item] of (payload?.[key] || []).entries())
-          for (const e of item.evidence || [])
-            if (e.filingId === f.id)
+        for (const [i, item] of (key === 'findings' ? reportFindings(payload) : reportItems(payload?.[key])).entries())
+          for (const e of Array.isArray(item.evidence) ? item.evidence : [])
+            if (e?.filingId === f.id && typeof e.quote === 'string')
               entries.push({
                 ...e,
-                explanation:
-                  (item.explanation || item.text)?.[lang] ||
-                  (item.explanation || item.text)?.en ||
-                  '',
+                 explanation: reportText(item.explanation || item.text, lang),
                 target:
                   key === 'findings'
                     ? `finding-${i}`
@@ -547,7 +637,7 @@ async function handleCompanyRequest({
           )
           .join(
             '',
-          )}<div class="document-layout"><div id="viewer" role="region" aria-label="${de ? 'Dokument' : 'Document'}" tabindex="0"></div><aside><h2>${de ? 'Belege und Erläuterungen' : 'Evidence and explanations'}</h2><p id="status" role="status"></p>${entries.map((e, i) => `<article><button data-evidence="${i}">${esc(e.reference || e.anchor)}</button><blockquote>${esc(e.quote)}</blockquote><p>${esc(e.explanation)}</p>${r ? `<a href="/reports/${r.id}?lang=${lang}#${e.target}">${de ? 'Zum Befund' : 'Back to finding'}</a>` : ''}</article>`).join('')}</aside></div>`,
+          )}<div class="document-layout"><div id="viewer" role="region" aria-label="${de ? 'Dokument' : 'Document'}" tabindex="0"></div><aside><h2>${de ? 'Belege und Erläuterungen' : 'Evidence and explanations'}</h2><p id="status" role="status"></p>${entries.map((e, i) => `<article><button data-evidence="${i}">${esc(e.reference || e.anchor)}</button><blockquote>${esc(e.quote)}</blockquote><p>${esc(e.explanation)}</p>${r ? `<a href="/companies/${f.company_id}?report=${r.id}&amp;lang=${lang}#${e.target}">${de ? 'Zum Befund' : 'Back to finding'}</a>` : ''}</article>`).join('')}</aside></div>`,
         { lang, kind: d.kind, id: f.id, anchors, entries },
         readFileSync(join(__dirname, '../public/viewer.js'), 'utf8'),
       );

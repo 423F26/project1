@@ -13,7 +13,6 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import report_worker as worker
-import review_report
 import worker_scheduler as scheduler
 
 B = lambda en: {"en": en, "de": "Deutsche Erklärung: " + en}
@@ -117,11 +116,9 @@ class ReportTests(unittest.TestCase):
             self.assertIn(worker.INSTRUCTION + "\n\n", body["prompt"])
             self.assertNotIn("<|im_start|>", body["prompt"])
 
-    def test_score_calibration_examples_and_gate(self):
+    def test_score_examples(self):
         f = finding()
-        self.assertIsNone(worker.score([f], complete=True))
-        self.assertIsNone(worker.score([f], calibrated=True))
-        calc = lambda fs: worker.score(fs, complete=True, calibrated=True)
+        calc = worker.score
         self.assertEqual(calc([]), 100)
         self.assertEqual(calc([f]), 40)
         self.assertEqual(calc([{**f, "prominent_repetition": True}]), 25)
@@ -693,7 +690,8 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(r["status"], "partial")
         self.assertEqual(p["coverage"]["reviewed"], 1)
         self.assertEqual(len(p["findings"]), 1)
-        self.assertIsNone(p["score"])
+        self.assertEqual(p["score"], 70)
+        self.assertEqual(p["scoreGate"], "preliminary")
         self.assertIn("deadline", r["error"])
         db.close()
 
@@ -712,30 +710,37 @@ class ReportTests(unittest.TestCase):
         )
         db.commit()
 
-        @contextmanager
-        def fake(_deadline):
-            def generate(_instruction, data):
-                if "reportId" in data:
-                    return {"overview": B("Saved partial review"), "concerns": []}
-                return {"summary": [], "changes": [], "findings": [], "risks": []}
-
-            yield generate
-
         anchor = {**ANCHORS[("a", "page-1")], "id": "page-1"}
-        with (
-            patch.object(worker, "retrieve", return_value=([anchor], {})),
-            patch.object(worker, "reserve", return_value=True),
-        ):
-            worker.process_report(
-                db, db.execute("SELECT * FROM report_runs").fetchone(), fake
-            )
-        run = db.execute("SELECT * FROM report_runs WHERE id='run'").fetchone()
-        payload = json.loads(run["payload"])
-        self.assertEqual(run["status"], "partial")
-        self.assertEqual(run["stage"], "finished")
-        self.assertIn("No comparable prior filing selected.", payload["limits"]["en"])
-        self.assertIn("Kein Vergleichsdokument ausgewählt.", payload["limits"]["de"])
-        self.assertIsNone(payload["score"])
+        for findings, score, gate in [
+            ([], 100, "preliminary"),
+            ([finding(uncertainty=finding()["explanation"])], None, "rejected-output"),
+        ]:
+            with self.subTest(gate=gate):
+                @contextmanager
+                def fake(_deadline):
+                    def generate(_instruction, data):
+                        if "reportId" in data:
+                            return {"overview": B("Saved partial review"), "concerns": []}
+                        return {"summary": [], "changes": [], "findings": findings, "risks": []}
+
+                    yield generate
+
+                db.execute("UPDATE report_runs SET payload=NULL,status='running',stage='starting'")
+                with (
+                    patch.object(worker, "retrieve", return_value=([anchor], {})),
+                    patch.object(worker, "reserve", return_value=True),
+                ):
+                    worker.process_report(
+                        db, db.execute("SELECT * FROM report_runs").fetchone(), fake
+                    )
+                run = db.execute("SELECT * FROM report_runs WHERE id='run'").fetchone()
+                payload = json.loads(run["payload"])
+                self.assertEqual(run["status"], "partial")
+                self.assertEqual(run["stage"], "finished")
+                self.assertIn("No comparable prior filing selected.", payload["limits"]["en"])
+                self.assertIn("Kein Vergleichsdokument ausgewählt.", payload["limits"]["de"])
+                self.assertEqual(payload["score"], score)
+                self.assertEqual(payload["scoreGate"], gate)
         db.close()
 
     def test_failed_recovery_keeps_a_better_saved_checkpoint(self):
@@ -832,79 +837,6 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(saved["status"], "partial")
         self.assertEqual(saved["error"], "retry failed")
         db.close()
-
-    def test_human_review_publishes_only_matching_calibrated_report(self):
-        db = sqlite3.connect(":memory:")
-        self.addCleanup(db.close)
-        db.row_factory = sqlite3.Row
-        db.executescript(Path(worker.__file__).with_name("analysis-schema.sql").read_text())
-        db.execute("INSERT INTO companies VALUES('company','US','1','Example','')")
-        db.execute(
-            "INSERT INTO company_filings(id,company_id,source_key,market,url,title) "
-            "VALUES('a','company','US:filing','US','https://www.sec.gov/example','Report')"
-        )
-        contents = ANCHORS[("a", "page-1")]["text"].encode()
-        payload = {
-            **{key: [] for key in worker.REPORT_COLLECTIONS},
-            "filings": [{
-                "id": "a",
-                "status": "retrieved",
-                "coverage": {"extractionGaps": False, "tablesVerified": False},
-                "source": {"sha256": hashlib.sha256(contents).hexdigest()},
-            }],
-            "coverage": {"reviewed": 1, "total": 1, "rejected": 0, "complete": False},
-            "score": None,
-        }
-        before = json.dumps(payload)
-        db.execute(
-            "INSERT INTO report_runs(id,company_id,primary_id,filing_ids,status,stage,created_at,payload,artifact_bytes) "
-            "VALUES('run','company','a','[\"a\"]','partial','finished','2026-01-01',?,?)",
-            (before, len(before)),
-        )
-        db.execute(
-            "INSERT INTO library_documents VALUES('a','text','a.source','a.anchors.json','{}',10,'2026-01-01')"
-        )
-        db.commit()
-        with tempfile.TemporaryDirectory() as directory, patch.object(worker, "LIBRARY", Path(directory)):
-            source = Path(directory) / "a.source"
-            source.write_bytes(contents)
-            (Path(directory) / "a.anchors.json").write_text(json.dumps([
-                {"id": "page-1", **ANCHORS[("a", "page-1")]}
-            ]))
-            _, _, approval, _ = review_report.review_inputs(db, "run")
-            approval["reviewer"] = "Fixture reviewer"
-            approval["documents"]["a"].update(fullDocumentReviewed=True, tablesVerified=True)
-            approval["findings"] = [finding(label="potential concern")]
-            with self.assertRaisesRegex(ValueError, "calibration"):
-                review_report.publish_review(db, "run", approval)
-            approval["calibration"] = {"en": "fixture-en", "de": "fixture-de"}
-            with self.assertRaisesRegex(ValueError, "bias review"):
-                review_report.publish_review(db, "run", approval)
-            approval["biasReviewComplete"] = True
-            invalid = {**approval, "findings": [finding(evidence=[evidence(quote="Invented quotation")])]}
-            with self.assertRaisesRegex(ValueError, "failed source"):
-                review_report.publish_review(db, "run", invalid)
-            with self.assertRaisesRegex(ValueError, "report version"):
-                review_report.publish_review(db, "run", {**approval, "reportSha256": "stale"})
-            source.write_bytes(b"The source has been replaced.")
-            with self.assertRaisesRegex(ValueError, "no longer matches"):
-                review_report.publish_review(db, "run", approval)
-            self.assertEqual(db.execute("SELECT payload FROM report_runs").fetchone()[0], before)
-            source.write_bytes(contents)
-            db.execute("INSERT INTO company_assessments VALUES('company',?,?)",
-                       (json.dumps({"reportIds": ["run"]}), worker.now()))
-            db.commit()
-            self.assertEqual(review_report.publish_review(db, "run", approval), 70)
-            self.assertIsNone(db.execute("SELECT 1 FROM company_assessments").fetchone())
-            with self.assertRaisesRegex(ValueError, "finished partial"):
-                review_report.publish_review(db, "run", approval)
-        saved = db.execute("SELECT status,payload FROM report_runs").fetchone()
-        self.assertEqual(saved["status"], "complete")
-        finalized = json.loads(saved["payload"])
-        self.assertEqual(finalized["score"], 70)
-        self.assertEqual(finalized["scoreGate"], "approved")
-        self.assertTrue(finalized["filings"][0]["coverage"]["tablesVerified"])
-        self.assertEqual(finalized["review"]["reviewer"], "Fixture reviewer")
 
 
 if __name__ == "__main__":

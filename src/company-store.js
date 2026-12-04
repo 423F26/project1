@@ -191,7 +191,7 @@ function companyStore(db, normalizeFilings) {
           .get(...args).n,
         reports: db
           .prepare(
-            'SELECT id,status,stage,error,created_at,completed_at FROM report_runs WHERE company_id=? ORDER BY created_at DESC LIMIT 20 OFFSET ?',
+            'SELECT id,status,stage,error,created_at,completed_at FROM report_runs WHERE company_id=? ORDER BY created_at DESC,id DESC LIMIT 20 OFFSET ?',
           )
           .all(id, reportOffset),
         reportTotal: db
@@ -230,6 +230,30 @@ function companyStore(db, normalizeFilings) {
           )
           .get(f.company_id, f.form_type, f.report_date, f.filed_at) || null
       );
+    },
+    defaultReportSelection(id) {
+      const primary = db
+        .prepare(
+          "SELECT id FROM company_filings WHERE company_id=? AND report_date<>'' AND ((market='US' AND form_type IN ('10-K','10-KT','20-F','40-F','10-Q','10-QT')) OR (market='DE' AND form_type IN ('ANNUAL','INTERIM'))) ORDER BY CASE WHEN form_type IN ('10-K','10-KT','20-F','40-F','ANNUAL') THEN 0 ELSE 1 END,report_date DESC,filed_at DESC,id DESC",
+        )
+        .get(id);
+      const prior = primary ? this.prior(primary.id) : null;
+      return {
+        primaryId: primary?.id || '',
+        priorId: prior?.id || '',
+        additionalIds: [],
+      };
+    },
+    latestReport(id) {
+      return db
+        .prepare(
+          `SELECT * FROM report_runs WHERE id=(
+             SELECT id FROM report_runs WHERE company_id=?
+             ORDER BY (payload IS NOT NULL AND status IN ('partial','complete')) DESC,created_at DESC,id DESC
+             LIMIT 1
+           )`,
+        )
+        .get(id) || null;
     },
     reportStatus(id) {
       return (

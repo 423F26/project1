@@ -2,7 +2,7 @@
 
 This page explains the rules used to shape Zwicky’s financial reports. It is a project methodology, not a regulatory definition or a claim that a company has acted dishonestly.
 
-> **Release status:** Automated reports are experimental and partial. Numeric bias scores are withheld unless a human has reviewed the complete filing set and its tables and the team has approved English and German calibration. See [finalizing an existing report](OPERATIONS.md#finalize-an-existing-report-after-human-review). Passage sentiment is never used as a bias finding or score input.
+> **Release status:** Automated reports are experimental and partial. An eligible report may show a preliminary bias score for the material actually reviewed. Passage sentiment is never used as a bias finding or score input.
 
 ## What counts as bias?
 
@@ -57,7 +57,7 @@ Examples under this design: no findings → **100**; only minor issues at their 
 
 ### When a score must be withheld
 
-Do not show a score for a summary-only or incomplete review, including missing pages, unreadable scans, or uninterpretable tables. Summarize what is available and identify the filings, periods, and coverage limits. Missing analysis is not evidence of neutrality. A complete review of one filing could be scored only if clearly labeled as covering that filing alone.
+Withhold the score for summary-only reports, when no passage received a usable bias review, or when score-relevant model output fails validation. Eligible partial reports show the preliminary score, reviewed passages, and coverage limits. Automated review can miss bias or misinterpret disclosures. The score does not verify accuracy or completeness, establish neutrality, or apply to the company as a whole. Do not publish human-approved scores.
 
 ## Report structure
 

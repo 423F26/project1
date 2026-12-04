@@ -1,7 +1,7 @@
 const primary = document.getElementById('primary');
 const prior = document.getElementById('prior');
 const status = document.getElementById('status');
-const reportOutput = document.getElementById('report-output');
+const resultLink = document.getElementById('new-report-link');
 const de = pageData.lang === 'de';
 
 function showLoading(message) {
@@ -20,6 +20,14 @@ function collectSelection() {
     priorId: prior.value,
     additionalIds: pageData.selection.additionalIds,
   };
+}
+
+function reportPageUrl(id) {
+  const target = new URL(location.href);
+  target.searchParams.set('report', id);
+  target.searchParams.set('lang', pageData.lang);
+  target.searchParams.set('state', JSON.stringify(collectSelection()));
+  return target;
 }
 
 for (const link of document.querySelectorAll('[data-keep-selection]')) {
@@ -87,6 +95,7 @@ primary.addEventListener('change', async () => {
       option.dataset.formType = candidate.form_type;
       option.dataset.reportDate = candidate.report_date;
       option.textContent = `${candidate.form_type} · ${candidate.title} · ${candidate.report_date}`;
+      priorOptions.push(option);
       prior.append(option);
     }
     prior.value = candidate.id;
@@ -104,7 +113,7 @@ prior.addEventListener('change', () => {
 
 document.getElementById('run').addEventListener('click', async (event) => {
   const button = event.currentTarget;
-  reportOutput.replaceChildren();
+  if (resultLink) resultLink.hidden = true;
   status.classList.remove('is-loading');
   button.disabled = true;
   try {
@@ -115,6 +124,8 @@ document.getElementById('run').addEventListener('click', async (event) => {
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error);
+    if (pageData.reportId)
+      history.replaceState(history.state, '', reportPageUrl(pageData.reportId));
     showLoading(de ? 'Bericht wird erstellt …' : 'Building report…');
     const poll = async () => {
       try {
@@ -123,23 +134,21 @@ document.getElementById('run').addEventListener('click', async (event) => {
         const run = await response.json();
         if (['queued', 'running'].includes(run.status)) {
           showLoading(run.stage && run.stage !== run.status
-            ? `${de ? 'Bericht wird erstellt' : 'Building report'}: ${run.stage}`
+            ? (pageData.labels?.[run.stage] || (de ? 'Bericht wird erstellt …' : 'Building report…'))
             : (de ? 'Bericht wird erstellt …' : 'Building report…'));
-          window.setTimeout(poll, 3000);
+          window.setTimeout(poll, 15000);
           return;
         }
-        const rendered = await fetch(`/api/report-runs/${result.id}?render=1&lang=${pageData.lang}`);
-        if (!rendered.ok) throw new Error();
-        const report = await rendered.json();
-        reportOutput.innerHTML = report.html;
-        status.textContent = '';
+        resultLink.href = reportPageUrl(result.id);
+        resultLink.hidden = false;
+        status.textContent = pageData.labels[run.status] || run.status;
         status.classList.remove('is-loading');
         button.disabled = false;
       } catch {
         showLoading(de
           ? 'Berichtsstatus kann nicht geladen werden. Erneuter Versuch …'
           : 'Report status is temporarily unavailable. Retrying…');
-        window.setTimeout(poll, 5000);
+        window.setTimeout(poll, 15000);
       }
     };
     window.setTimeout(poll, 1500);
@@ -149,3 +158,23 @@ document.getElementById('run').addEventListener('click', async (event) => {
     button.disabled = false;
   }
 });
+
+if (pageData.reportId && ['queued', 'running'].includes(pageData.reportStatus)) {
+  const reportStatus = document.getElementById('report-status');
+  async function pollSelectedReport() {
+    try {
+      const response = await fetch(`/api/report-runs/${pageData.reportId}?status=1`);
+      if (!response.ok) throw new Error();
+      const run = await response.json();
+      if (!['queued', 'running'].includes(run.status)) {
+        location.replace(reportPageUrl(pageData.reportId));
+        return;
+      }
+      reportStatus.textContent = pageData.labels[run.stage] || '';
+    } catch {
+      reportStatus.textContent = de ? 'Status nicht verfügbar.' : 'Status unavailable.';
+    }
+    window.setTimeout(pollSelectedReport, 15000);
+  }
+  window.setTimeout(pollSelectedReport, 15000);
+}

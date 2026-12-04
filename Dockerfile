@@ -6,6 +6,6 @@ RUN apk add --no-cache python3 && npm ci --omit=dev && mkdir /data && chown node
 COPY --chown=node:node src ./src
 COPY --chown=node:node public ./public
 USER node
-ENV NODE_ENV=production PORT=19283 RATE_LIMIT=10
+ENV NODE_ENV=production PORT=19283 RATE_LIMIT=600
 EXPOSE 19283
 CMD ["node", "src/server.js"]

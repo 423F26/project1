@@ -148,10 +148,8 @@ function createServer(options) {
     if (recent.count > options.rateLimit) return reply(response, 429, 'Too many requests.\n');
     if (!options.allowedHosts.has(host)) return reply(response, 421, 'Misdirected request.\n');
     const url = new URL(request.url, 'https://localhost');
-    const createAnalysis = request.method === 'POST' && (
-      ['/api/analysis-jobs','/api/report-runs'].includes(url.pathname) ||
-      /^\/api\/reports\/[a-f0-9-]{36}\/review$/.test(url.pathname)
-    );
+    const createAnalysis = request.method === 'POST' &&
+      ['/api/analysis-jobs','/api/report-runs'].includes(url.pathname);
     const upload = request.method === 'POST' && /^\/api\/analysis-jobs\/([0-9a-f-]{36})\/upload$/i.exec(url.pathname);
     if (request.method !== 'GET' && !createAnalysis && !upload) return reply(response, 405, 'Method not allowed.\n');
     if (upload) {
@@ -333,7 +331,7 @@ function createServer(options) {
 if (require.main === module) {
   const port = Number(process.env.PORT ?? 8443);
   const allowedHosts = hosts(process.env.ALLOWED_HOSTS);
-  const rateLimit = Number(process.env.RATE_LIMIT ?? 10);
+  const rateLimit = Number(process.env.RATE_LIMIT ?? 600);
   if (!Number.isInteger(port) || port < 1 || port > 65535 || !Number.isInteger(rateLimit) || rateLimit < 1) throw new Error('PORT and RATE_LIMIT must be positive integers');
   const key = process.env.TLS_KEY_PATH, cert = process.env.TLS_CERT_PATH;
   if (!key || !cert) throw new Error('TLS_KEY_PATH and TLS_CERT_PATH are required');

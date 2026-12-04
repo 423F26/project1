@@ -61,9 +61,8 @@ Container definitions, package manifests, and Jekyll configuration stay at the r
 | `POST /api/analysis-jobs` | Queue selected-filing sentiment jobs |
 | `GET /api/analysis-jobs` and `GET /analysis/{id}` | Sentiment status and result |
 | `POST /api/report-runs` | Start a report from cached filings for one company |
-| `GET /companies/{id}` | Manual report setup using cached filings |
-| `GET /reports/{id}` | Saved report and progress |
-| `POST /api/reports/{id}/review` | Load a review template or publish a human-reviewed report |
+| `GET /companies/{id}?report={reportId}` | Selected inline report, history, and manual setup using cached filings |
+| `GET /reports/{id}` | Redirect to the selected report on its company page |
 | `GET /documents/{filingId}` | Evidence viewer for a saved source document |
 | `GET /documents/{filingId}/source` | Stored PDF or sanitized HTML/escaped text |
 
@@ -73,13 +72,13 @@ Home-feed date overrides are rejected. Search results, cached filings, and senti
 
 Report creation is manual. The user chooses a primary filing and may confirm a proposed prior filing or add context filings from the same company. Comparison is suggested only when saved form, date, and reporting-period metadata support it; Zwicky does not fetch publisher history to fill gaps.
 
-For SEC Forms 3, 4, and 5 and their amendments, the report worker treats rendered and raw XML links for the same document and accession as one source. It prefers the SEC-rendered form and falls back to its matching raw XML if needed. The report quotes up to six disclosed transaction or holding rows per form without inferring issuer risks or period changes from insider activity. Publisher downloads retry one gateway/service error (HTTP 502–504) unless the publisher asks clients to wait.
+For SEC Forms 3, 4, and 5 and their amendments, the report worker treats rendered and raw XML links for the same document and accession as one source. It prefers the SEC-rendered form and falls back to its matching raw XML if needed. The report quotes up to six disclosed transaction or holding rows per form without inferring issuer risks or period changes from insider activity. Publisher downloads retry temporary gateway errors and rate limits with bounded backoff. A publisher cooldown longer than 60 seconds ends retrieval for that filing.
 
-The local Gemma 3 270M IT model helps build reports with three sections: **What changed**, **Bias review**, and **Financial risk profile**. It selects numbered excerpts; the worker restores their source text and anchors, then validates citations, units, periods, and calculated changes. Summaries show selected excerpts under bilingual labels, without model paraphrases that can change amounts or meaning. Reports are persisted and can be opened at their report URL.
+The local Gemma 3 270M IT model helps build reports with three sections: **What changed**, **Bias review**, and **Financial risk profile**. It selects numbered excerpts; the worker restores their source text and anchors, then validates citations, units, periods, and calculated changes. Summaries show selected excerpts under bilingual labels, without model paraphrases that can change amounts or meaning. Reports are persisted and appear inline on the company page.
 
 An unusable model response does not block later passages. The report discloses skipped requests, keeps validated summary entries when consolidation fails, and retains unreconciled findings as potential concerns. Validated comparisons are saved as they are produced. If an optional company assessment fails, the filing report still publishes.
 
-**Current limit:** Automated reports stay partial because the model does not certify full-document review or table interpretation. A [user can finalize a saved report](OPERATIONS.md#finalize-an-existing-report-after-human-review) behind Cloudflare Access, or an operator can use the command line, after a human reviews every original and the team approves English and German calibration. Both paths use the same Python validation and [bias formula](BIAS.md#score-design). No company-wide score is produced.
+**Current limit:** Automated reports stay partial because the model does not certify full-document review or table interpretation. The worker uses the [bias formula](BIAS.md#score-design) to publish preliminary scores for eligible reviewed material. It withholds scores for missing or rejected bias-review output. No human-approved or company-wide score is published.
 
 The separate sentiment worker uses local FinBERT for English passages and translates German passages locally before classification. Sentiment describes positive, negative, or neutral wording; it does not establish bias, support a claim, or qualify a report for a score.
 
@@ -87,7 +86,7 @@ The separate sentiment worker uses local FinBERT for English passages and transl
 
 - Models run locally. Filing text is not sent to a hosted model or external inference API. The app does contact fixed publishers to retrieve feeds and source documents.
 - Source documents are untrusted input. HTML is sanitized and sandboxed; scripts and source-controlled network requests are blocked. PDF.js and its worker are served locally.
-- TLS, exact host allowlists, same-origin write checks, bounded requests and uploads, and rate limits protect the web service. Review publication has no application-level identity or role check and relies on Cloudflare Access at the deployment edge; keep the origin private. The long-running web and worker containers use unprivileged users, read-only root filesystems, and dropped capabilities; one-shot volume initialization runs as root only to set volume ownership.
+- TLS, exact host allowlists, same-origin write checks, bounded requests and uploads, and rate limits protect the web service. Keep the origin private behind Cloudflare Access. The long-running web and worker containers use unprivileged users, read-only root filesystems, and dropped capabilities; one-shot volume initialization runs as root only to set volume ownership.
 - The analysis volume has a 25 GiB **application-level** quota. Old eligible artifacts may be pruned while active inputs are protected; catalog metadata remains. This is not a physical disk quota.
 - Feed history persists separately in the `rss_data` volume. `docker compose down -v` deletes both named data volumes.
 

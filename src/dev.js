@@ -33,7 +33,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT m
 createServer({
   tls: { key: readFileSync(key), cert: readFileSync(cert), minVersion: 'TLSv1.2' },
   allowedHosts: new Set(['localhost', '127.0.0.1']),
-  rateLimit: 120,
+  rateLimit: 600,
   html: readFileSync(join(__dirname, '..', 'public', 'index.html'), 'utf8'),
   store, analysisStore, analysisDataDir: analysisDirectory
 }).listen(port, '127.0.0.1', () => console.log(`Development server: https://localhost:${port} (self-signed certificate)`));

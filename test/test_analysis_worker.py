@@ -112,25 +112,33 @@ class AnalysisWorkerTests(unittest.TestCase):
         with self.assertRaises(worker.Unavailable):
             worker.extract_document(b"too short", "text/plain")
 
-    def test_download_retries_temporary_gateway_errors_without_retry_after(self):
+    def test_download_retries_publisher_limits(self):
         url = "https://www.sec.gov/Archives/edgar/data/1/000000000126000001/a.htm"
-        job = {"market": "US", "cik": "0000000001", "accession": "0000000001-26-000001",
-               "filing_url": url}
-        for status, headers, retry in [(503, {}, True), (503, {"Retry-After": "60"}, False), (429, {}, False)]:
-            with self.subTest(status=status, headers=headers):
-                error = worker.Unavailable("publisher unavailable")
-                error.__cause__ = HTTPError(url, status, "test", headers, None)
-                document = (b"filing", "text/html")
-                with patch.object(worker, "download_document", side_effect=[error, document]) as fetch, \
-                     patch.object(worker.time, "sleep") as delay:
-                    if retry:
-                        self.assertEqual(worker.fetch_document(job), document)
-                        delay.assert_called_once_with(1)
-                    else:
+        for status, headers, body, delay in [
+            (502, {}, b"", 1), (503, {"Retry-After": "5"}, b"", 5),
+            (503, {"Retry-After": "120"}, b"", None), (429, {}, b"", 1),
+            (403, {}, b"Too many requests", 1), (403, {}, b"Forbidden", None),
+        ]:
+            with self.subTest(status=status, headers=headers, body=body):
+                error_body = io.BytesIO(body)
+                response = SimpleNamespace(geturl=lambda: url,
+                    headers=SimpleNamespace(get_content_type=lambda: "text/plain"),
+                    read=lambda _: next(chunks))
+                chunks = iter([b"filing", b""])
+                with patch.object(worker.urllib.request, "build_opener") as opener, \
+                     patch.object(worker.time, "sleep") as sleep:
+                    fetch = opener.return_value.open
+                    fetch.side_effect = [HTTPError(url, status, "test", headers, error_body), nullcontext(response)]
+                    if delay is None:
                         with self.assertRaises(worker.Unavailable):
-                            worker.fetch_document(job)
-                        delay.assert_not_called()
-                    self.assertEqual(fetch.call_count, 2 if retry else 1)
+                            worker.download_document(url)
+                        sleep.assert_not_called()
+                        self.assertEqual(fetch.call_count, 1)
+                    else:
+                        self.assertEqual(worker.download_document(url), (b"filing", "text/plain"))
+                        sleep.assert_called_once_with(delay)
+                        self.assertEqual(fetch.call_count, 2)
+                    self.assertTrue(error_body.closed)
 
     def test_german_result_analyzes_linked_documents_not_listing_text(self):
         listing = ("<html><p>" + "listing metadata " * 70 + "</p>"

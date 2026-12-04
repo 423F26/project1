@@ -140,9 +140,7 @@ def bilingual(value):
     )
 
 
-def score(findings, *, complete=False, calibrated=False):
-    if not complete or not calibrated:
-        return None
+def score(findings):
     minor, other = Fraction(0), Fraction(0)
     for f in findings:
         if f["importance"] == 0 or f["category"] == "financial relationships":
@@ -160,7 +158,7 @@ def score(findings, *, complete=False, calibrated=False):
 def validate_evidence(items, anchors):
     if not isinstance(items, list) or not items or len(items) > 20:
         raise ValueError("Missing or excessive evidence")
-    result = []
+    result, seen = [], set()
     for e in items:
         if not isinstance(e, dict):
             raise ValueError("Invalid evidence")
@@ -175,6 +173,11 @@ def validate_evidence(items, anchors):
             or normalize(quote) not in normalize(a["text"])
         ):
             raise ValueError("Quotation does not match the original document")
+        quote = normalize(quote)
+        signature = (*key, quote)
+        if signature in seen:
+            continue
+        seen.add(signature)
         result.append(
             {
                 "filingId": key[0],
@@ -226,7 +229,7 @@ def cited_number(value, evidence, *, unit=None):
     return False
 
 
-def validate_output(raw, anchors, *, primary_id=None, prior_id=None):
+def validate_output(raw, anchors, *, primary_id=None, prior_id=None, rejected_keys=None):
     out = {key: [] for key in REPORT_COLLECTIONS}
     rejected = 0
     if not isinstance(raw, dict):
@@ -251,6 +254,12 @@ def validate_output(raw, anchors, *, primary_id=None, prior_id=None):
                         for k in ("title", "explanation", "uncertainty")
                     ):
                         raise ValueError("Missing bilingual finding")
+                    if any(
+                        normalize(x["explanation"][lang]).casefold()
+                        == normalize(x["uncertainty"][lang]).casefold()
+                        for lang in ("en", "de")
+                    ):
+                        raise ValueError("Finding repeats its explanation as uncertainty")
                     if any(
                         type(x.get(k)) is not int or not 0 <= x[k] <= 3
                         for k in ("language", "steering", "importance")
@@ -362,24 +371,23 @@ def validate_output(raw, anchors, *, primary_id=None, prior_id=None):
                 out[key].append(entry)
             except (ValueError, TypeError, KeyError):
                 rejected += 1
+                if rejected_keys is not None:
+                    rejected_keys.add(key)
     return out, rejected
 
 
 def merge_findings(findings):
     result = []
     for f in findings:
-        quotes = {(e["filingId"], normalize(e["quote"])) for e in f["evidence"]}
         existing = next(
             (
                 x
                 for x in result
                 if x["category"] == f["category"]
-                and (
-                    normalize(x["title"]["en"]).lower()
-                    == normalize(f["title"]["en"]).lower()
-                    or quotes
-                    & {(e["filingId"], normalize(e["quote"])) for e in x["evidence"]}
-                )
+                and normalize(x["title"]["en"]).casefold()
+                == normalize(f["title"]["en"]).casefold()
+                and normalize(x["explanation"]["en"]).casefold()
+                == normalize(f["explanation"]["en"]).casefold()
             ),
             None,
         )
@@ -1132,7 +1140,7 @@ def process_report(db, run, generate_factory=model_client):
         "risks": [],
         "coverage": {"reviewed": 0, "total": 0, "rejected": 0, "complete": False},
         "score": None,
-        "scoreGate": "awaiting-team-calibration",
+        "scoreGate": "no-reviewed-content",
         "provenance": {
             "model": "google/gemma-3-270m-it",
             "modelRevision": MODEL_REVISION,
@@ -1225,11 +1233,18 @@ def process_report(db, run, generate_factory=model_client):
             def review(content, source, **options):
                 if time.monotonic() >= deadline:
                     raise TimeoutError("One-hour report deadline reached")
+                scores_findings = "findings" in content["output"]
+                rejected_keys = set()
                 try:
-                    return validate_output(generate(INSTRUCTION, content), source, **options)
+                    raw = generate(INSTRUCTION, content)
+                    if scores_findings and (not isinstance(raw, dict) or "findings" not in raw):
+                        raise ValueError("Missing findings collection")
+                    valid, rejected = validate_output(raw, source, rejected_keys=rejected_keys, **options)
                 except (ValueError, urllib.error.HTTPError) as e:
                     if isinstance(e, urllib.error.HTTPError) and e.code not in (400, 413):
                         raise
+                    if scores_findings:
+                        payload.update(score=None, scoreGate="rejected-output")
                     stage = db.execute(
                         "SELECT stage FROM report_runs WHERE id=?", (run["id"],)
                     ).fetchone()[0]
@@ -1241,6 +1256,9 @@ def process_report(db, run, generate_factory=model_client):
                             flush=True,
                         )
                     return None, 0
+                if "findings" in rejected_keys:
+                    payload.update(score=None, scoreGate="rejected-output")
+                return valid, rejected
 
             db.execute(
                 "UPDATE report_runs SET stage='reviewing' WHERE id=?", (run["id"],)
@@ -1269,8 +1287,11 @@ def process_report(db, run, generate_factory=model_client):
                     }
                 for key in valid:
                     payload[key].extend(valid[key])
+                payload["findings"] = merge_findings(payload["findings"])
                 payload["coverage"]["rejected"] += rejected
                 payload["coverage"]["reviewed"] += 1
+                if payload["scoreGate"] != "rejected-output":
+                    payload.update(score=score(payload["findings"]), scoreGate="preliminary")
                 checkpoint(db, run, payload, preserve_equal=True)
             if not payload["coverage"]["reviewed"]:
                 raise ValueError("No filing passages received a usable model response.")
@@ -1353,6 +1374,8 @@ def process_report(db, run, generate_factory=model_client):
                     reviewed.extend(valid["findings"])
                 payload["coverage"]["rejected"] += rejected
             payload["findings"] = merge_findings(reviewed)
+            if payload["scoreGate"] == "preliminary":
+                payload["score"] = score(payload["findings"])
             if run["prior_id"] and not {run["primary_id"], run["prior_id"]}.intersection(ownership_ids):
                 db.execute(
                     "UPDATE report_runs SET stage='comparing' WHERE id=?", (run["id"],)
@@ -1405,14 +1428,14 @@ def process_report(db, run, generate_factory=model_client):
                         checkpoint(db, run, payload, preserve_equal=bool(run["payload"]))
             # Extraction alone cannot certify table interpretation or a complete financial review.
             payload["coverage"]["complete"] = False
-            limits = "Local automated review; original passages are cited. Table interpretation and full-document completeness have not been independently validated. No bias score is released. "
+            limits = "Local automated review; original passages are cited. Table interpretation and full-document completeness have not been independently validated. "
             if not run["prior_id"]:
                 limits += "No comparable prior filing selected. "
             if errors:
                 limits += " ".join(errors)
             payload["limits"] = {
                 "en": limits,
-                "de": "Lokale automatische Prüfung mit Originalbelegen. Tabelleninterpretation und vollständige Prüfung sind nicht unabhängig validiert. Kein Bias-Score. "
+                "de": "Lokale automatische Prüfung mit Originalbelegen. Tabelleninterpretation und vollständige Prüfung sind nicht unabhängig validiert. "
                 + (
                     "Kein Vergleichsdokument ausgewählt. "
                     if not run["prior_id"]
@@ -1472,7 +1495,7 @@ def process_report(db, run, generate_factory=model_client):
                 payload,
                 "partial" if payload["coverage"]["reviewed"] else "unavailable",
                 str(e),
-                preserve_equal=True,
+                preserve_equal=payload["scoreGate"] != "rejected-output",
             )
         except (legacy.Unavailable, OSError) as saving:
             db.rollback()
