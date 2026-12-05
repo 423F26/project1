@@ -116,18 +116,22 @@ button:disabled {
   border-bottom: 1px solid var(--separator);
 }
 .product-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   color: var(--text);
   font: 400 24px/1.2 Georgia, "Times New Roman", serif;
   text-decoration: none;
 }
+.product-name img { display: block; width: 34px; height: 34px; object-fit: contain; }
 .language-picker { position: relative; display: inline-flex; align-items: center; flex-shrink: 0; }
-.language-picker::after { position: absolute; right: 14px; color: var(--muted); content: '⌄'; pointer-events: none; }
+.language-picker::after { position: absolute; right: 16px; width: 12px; height: 8px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23eeeae3' stroke-width='1.5'/%3E%3C/svg%3E") center / contain no-repeat; content: ''; pointer-events: none; }
 .language-picker select {
   display: inline-flex;
   align-items: center;
   width: 140px;
   min-height: 44px;
-  padding: 8px 32px;
+  padding: 8px 42px 8px 32px;
   appearance: none;
   border: 1px solid var(--control);
   border-radius: 999px;

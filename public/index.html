@@ -12,13 +12,14 @@
     header.shell { display: flex; justify-content: space-between; align-items: center; gap: 24px; padding-bottom: 28px; margin-bottom: 32px; border-bottom: 1px solid var(--separator); }
     h1 { margin: 0 0 10px; font: 400 40px/1.15 Georgia, 'Times New Roman', serif; letter-spacing: -1px; }
     h1, h2, h3 { overflow-wrap: anywhere; }
-    h1 .home-brand { color: inherit; text-decoration: none; }
+    h1 .home-brand { display: inline-flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; }
+    .home-brand img { display: block; width: 42px; height: 42px; object-fit: contain; }
     p { margin: 0; }
     .subtitle, .meta, .feed-empty { color: var(--muted); font-size: 14px; }
     button { min-height: 44px; padding: 8px 20px; border: 1px solid var(--control); border-radius: 22px; background: #000; color: var(--text); font: inherit; cursor: pointer; }
     .language-picker { position: relative; display: inline-flex; align-items: center; flex-shrink: 0; }
-    .language-picker::after { position: absolute; right: 14px; color: var(--muted); content: '⌄'; pointer-events: none; }
-    .language-picker select { width: 140px; min-height: 44px; padding: 8px 32px; appearance: none; border: 1px solid var(--control); border-radius: 22px; background: #000; color: var(--text); font: inherit; text-align: center; text-align-last: center; }
+    .language-picker::after { position: absolute; right: 16px; width: 12px; height: 8px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23eeeae3' stroke-width='1.5'/%3E%3C/svg%3E") center / contain no-repeat; content: ''; pointer-events: none; }
+    .language-picker select { width: 140px; min-height: 44px; padding: 8px 42px 8px 32px; appearance: none; border: 1px solid var(--control); border-radius: 22px; background: #000; color: var(--text); font: inherit; text-align: center; text-align-last: center; }
     button:hover { background: var(--surface); }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
     .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -27,8 +28,8 @@
     .search-card { padding: 0 0 28px; border: 0; border-radius: 0; background: transparent; }
     .search-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; margin-bottom: 24px; }
     .search-heading { flex: 1; margin: 0; font-size: 20px; line-height: 1.35; font-weight: 500; }
-    .market { display: grid; grid-template-columns: max-content; gap: 6px; width: max-content; max-width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; font-size: 14px; }
-    .market legend { margin-bottom: 4px; color: var(--muted); }
+    .market { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; width: max-content; max-width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; font-size: 14px; }
+    .market legend { flex-basis: 100%; margin-bottom: 0; color: var(--muted); }
     .market-option { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--control); border-radius: 22px; white-space: nowrap; cursor: pointer; }
     .market-option:has(input:checked) { border-color: var(--accent); color: var(--accent); }
     .market-option input { margin: 0; accent-color: var(--accent); }
@@ -38,6 +39,7 @@
     .company-field { grid-column: 1 / -1; }
     .search-field label { display: block; margin-bottom: 7px; font-size: 14px; line-height: 1.5; }
     .search-field input, .search-field select { width: 100%; min-width: 0; min-height: 46px; padding: 10px 12px; border: 1px solid var(--control); border-radius: 8px; background: #000; color: var(--text); font: inherit; }
+    .search-field select { appearance: none; padding-right: 42px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23eeeae3' stroke-width='1.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 16px center; background-size: 12px 8px; }
     .search-field input { min-height: 54px; padding: 12px 16px; font-size: 18px; }
     .search-field input::placeholder { color: #949494; opacity: 1; }
     .search-actions { display: flex; justify-content: flex-end; margin-top: 24px; }
@@ -48,9 +50,10 @@
 
     .feed-filters { margin: 18px 0 0; color: var(--muted); font-size: 14px; }
 
-    .filter-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding: 0 0 20px; }
+    .filter-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-top: 16px; padding: 0 0 20px; }
     .filter-controls label { display: grid; gap: 5px; color: var(--muted); }
     .filter-controls input, .filter-controls select { min-height: 40px; padding: 7px 10px; border: 1px solid var(--control); border-radius: 6px; background: #000; color: var(--text); font: inherit; }
+    .filter-controls select { appearance: none; padding-right: 34px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23eeeae3' stroke-width='1.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; background-size: 12px 8px; }
     .filter-controls button { min-height: 40px; padding: 6px 14px; }
     article { display: grid; grid-template-columns: 104px minmax(0, 1fr); column-gap: 24px; padding: 28px 0; border-bottom: 1px solid var(--separator); }
     .meta { grid-column: 1; grid-row: 1 / 4; padding-top: 4px; font-variant-numeric: tabular-nums; line-height: 1.5; overflow-wrap: anywhere; }
@@ -159,14 +162,14 @@
 </head>
 <body>
   <a class="skip-link" href="#main" data-de="Zum Hauptinhalt">Skip to main content</a>
-  <header class="shell"><h1><a class="home-brand" href="index.html">Zwicky</a></h1><label class="language-picker"><span class="visually-hidden" data-de="Sprache">Language</span><select id="language-select" aria-label="Language" data-de-aria-label="Sprache"><option value="en">English</option><option value="de">Deutsch</option></select></label></header>
+  <header class="shell"><h1><a class="home-brand" href="index.html">Zwicky<img src="zwicky-magnifier.png" alt="" aria-hidden="true"></a></h1><label class="language-picker"><span class="visually-hidden" data-de="Sprache">Language</span><select id="language-select" aria-label="Language" data-de-aria-label="Sprache"><option value="en">English</option><option value="de">Deutsch</option></select></label></header>
   <main id="main" class="shell" tabindex="-1">
   <section class="search-area" aria-label="Search controls" data-de-aria-label="Suchsteuerung"><form id="company-search-form" class="search-card">
     <div class="search-header"><h2 class="search-heading" data-de="Unternehmensberichte finden">Find company filings</h2>
     <fieldset class="market" aria-label="Filing market" data-de-aria-label="Markt für Berichte">
-      <legend data-de="Markt für Berichte">Filing market</legend>
-      <label class="market-option selected" aria-current="true"><input type="radio" name="market" value="US" checked><span aria-hidden="true">🇺🇸</span> <span data-de="Vereinigte Staaten">United States</span></label>
-      <label class="market-option"><input type="radio" name="market" value="DE"><span aria-hidden="true">🇩🇪</span> <span data-de="Deutschland">Germany</span></label>
+      <legend class="visually-hidden" data-de="Markt für Berichte">Filing market</legend>
+      <label class="market-option selected" aria-current="true"><input type="radio" name="market" value="US" checked><span aria-hidden="true">🇺🇸</span> <span data-de="US-Markt">US Market</span></label>
+      <label class="market-option"><input type="radio" name="market" value="DE"><span aria-hidden="true">🇩🇪</span> <span data-de="Deutscher Markt">German Market</span></label>
     </fieldset>
     </div>
     <div class="search-grid">
@@ -197,7 +200,7 @@
   </section>
   <section class="feed" aria-label="Recent filings" data-de-aria-label="Aktuelle Berichte">
     <h2 class="feed-heading" tabindex="-1" data-de="Aktuelle Berichte">Recent Filings</h2>
-    <form class="filter-controls" aria-label="Filing source filters" data-de-aria-label="Quellenfilter"><label><span data-de="Quelle">Filing source</span><select name="source"><option value="" data-de="Alle Quellen">All sources</option><option>SEC</option><option>BaFin</option><option>ECB</option></select></label><button type="submit"><span data-de="Filter anwenden">Apply filters</span></button><button type="reset"><span data-de="Zurücksetzen">Clear</span></button></form>
+    <form class="filter-controls" aria-label="Filing source filters" data-de-aria-label="Quellenfilter"><label><span class="visually-hidden" data-de="Quelle">Filing source</span><select name="source"><option value="" data-de="Alle Quellen">All sources</option><option>SEC</option><option>BaFin</option><option>ECB</option></select></label><button type="submit"><span data-de="Filter anwenden">Apply filters</span></button><button type="reset"><span data-de="Zurücksetzen">Clear</span></button></form>
     <div id="recent-filings"><!-- FEED_ITEMS --></div>
   </section></main>
   <script data-cfasync="false">
