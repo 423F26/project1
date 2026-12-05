@@ -1,118 +1,118 @@
-# Capstone Portfolio — Financial Review Web App
+# Zwicky Capstone Portfolio
 
 **Course:** ESOF 423 — Group 1  
 **Semester:** Fall 2026  
 **Institution:** Montana State University  
-**Team members (alphabetical):** Charles Smith (chropic), Owen Sanford (oogwaysprophecy732)
-
-> Draft for team review. Before submitting, complete the marked team details and attach or link the original UML diagrams if available. The repository source is the program listing; this portfolio includes short code examples rather than copying the full project.
+**Team members (alphabetical):** Charles Smith (chropic); Owen Sanford (oogwaysprophecy732)
 
 ## 1. Program
 
-Project 1 (to be later named) is a web application for finding public company filings and making them easier to review. Users can search U.S. SEC filings or German Unternehmensregister publications, select documents, and run local passage-level financial sentiment analysis. The homepage also presents recent updates from SEC, BaFin, and ECB feeds.
+Zwicky is a web application for finding public-company filings and reviewing them in one place. It searches U.S. filings from SEC EDGAR and German company publications from the Unternehmensregister. Users can open filings, run a local passage-level sentiment job, or start a separate financial report from a company page. The homepage also displays recent updates from SEC, BaFin, and ECB feeds.
+
+The source listing is maintained in the [project repository](https://github.com/423F26/project1/tree/main/src), especially [`server.js`](https://github.com/423F26/project1/blob/main/src/server.js), [`company-search.js`](https://github.com/423F26/project1/blob/main/src/company-search.js), and [`company-pages.js`](https://github.com/423F26/project1/blob/main/src/company-pages.js). The full program is too large to reproduce usefully in this document, so the examples and links below point to the relevant implementation.
 
 ### Program specifications
 
-- Search U.S. companies by name, ticker, or CIK; search German company publications by company name. Both markets provide filing or publication type, year, and topic filters.
-- Show source-linked filing results. U.S. searches return up to five matching companies and eight matching filings per company. German searches filter up to 30 results from the registry's first results page.
-- Queue selected filings for retrieval and passage-level sentiment analysis. English text uses local FinBERT; German text is translated locally before classification. The results are sentiment probabilities, not a financial-bias score.
-- Keep feed items and analysis job records in SQLite. Run document retrieval and model inference in a separate local worker.
-- See the [architecture and request-flow specification](ARCHITECTURE.md), [operating instructions](OPERATIONS.md), and [source code](https://github.com/423F26/project1/tree/main/src).
+- Provide a bilingual English/German web interface and let a user select either the U.S. or German filing market.
+- Search U.S. filings by company name, ticker, or CIK, and German publications by company name. Search results can be narrowed by filing/publication type and reporting year; topic filters match titles and source descriptions.
+- Display source links and filing metadata. Search is bounded: U.S. results include up to five matching companies with up to eight recent filings each; German search returns up to 30 results from the registry's first results page.
+- Let users explicitly select filings and request local passage-level sentiment analysis. English passages are classified with FinBERT; German passages are translated locally before classification. Sentiment describes positive, negative, or neutral wording and is not a bias score.
+- Let users manually start a separate financial report from a company's cached filings. The report presents **What changed**, **Bias review**, and **Financial risk profile**, with source-linked evidence and coverage limits.
+- Keep filing metadata, feed history, jobs, and reports in local SQLite storage. A separate worker retrieves documents and runs the local models; the web server handles the user interface and requests.
 
-Example of the shared analysis-store interface:
+For the detailed system and operating specifications, see [Architecture](ARCHITECTURE.md), [Operations](OPERATIONS.md), and the [financial bias review method](BIAS.md).
+
+Example of the analysis-store interface used by the server:
 
 ```js
-return {
-  get(id) {
-    if (!UUID.test(id)) return undefined;
-    return db.prepare(`SELECT id, market, title, filing_url, status, error,
-      result_path, created_at, updated_at, completed_at
-      FROM analysis_jobs WHERE id=?`).get(id);
-  },
-  close: () => db.close()
-};
+get(id) {
+  if (!UUID.test(id)) return undefined;
+  return db.prepare(`SELECT id, market, title, filing_url, status, error,
+    result_path, created_at, updated_at, completed_at
+    FROM analysis_jobs WHERE id=?`).get(id);
+}
 ```
 
-The implementation is in [`src/analysis-store.js`](https://github.com/423F26/project1/blob/main/src/analysis-store.js#L48). The comments above summarize its behavior; the linked source is authoritative.
+This method is part of [`openAnalysisStore` in `src/analysis-store.js`](https://github.com/423F26/project1/blob/main/src/analysis-store.js). It validates the requested identifier and retrieves a saved job without placing SQL in the route handler.
 
 ## 2. Teamwork
 
-The product backlog assigned work by maintainer and tracked status, completion date, and work points. Team member 1 handled the initial webpage and repository setup, README update, German language toggle, server-side RSS feed, UI update, and bias-detection prototype. Team member 2 handled the initial web interface and demo features, search-interface updates, and RSS filtering. Both members shared the research task defining financial-statement bias. We coordinated through the backlog, and direct communication was straightforward after we exchanged phone numbers.
+We divided work from the product backlog and usually implemented separate tasks individually. That let each person focus on particular parts of the application, while the other could review the result and suggest changes. We coordinated through the backlog and direct communication, including phone messages. We also worked together on research defining financial-statement bias.
 
-| Team member | Primary contributions | Estimated share of team project time |
+The assignment asks that team members be identified generically, so the contribution summary uses **Team member 1** and **Team member 2**. The estimates below are based on completed backlog work points, not time sheets. Solo completed work totaled 320 points for Team member 1 and 275 for Team member 2. The 75-point shared research task is split equally. This gives 357.5 of 670 points (53.4%) and 312.5 of 670 (46.6%). Work points are an imperfect proxy for time and do not capture task difficulty or unrecorded collaboration.
+
+| Team member | Primary contributions | Estimated share |
 | --- | --- | ---: |
-| Team member 1 (Chropic)| Webpage and repository setup; README; German toggle; RSS backend; UI update; bias-detection prototype; shared bias-detection research. | 53.4% |
-| Team member 2 (oogwaysprophecy732)| Web interface and demo; search-interface work; RSS filtering; shared bias-detection research. | 46.6% |
-
-The shares use completed work points as a proxy for effort because the backlog does not provide a consistent measure of actual time. Completed solo tasks total 320 points for Team member 1 and 275 for Team member 2. The shared 75-point research task is split equally, giving 357.5 of 670 completed points (53.4%) and 312.5 of 670 (46.6%), respectively. This is an estimate, not a timesheet-based allocation.
+| Team member 1 | Initial webpage and repository setup, README, German language toggle, RSS backend and interface, bias-detection prototype, and shared bias research. | 53.4% |
+| Team member 2 | Initial web interface and demo features, search-interface updates, RSS filtering, and shared bias research. | 46.6% |
 
 ## 3. Design pattern
 
-The clearest pattern in the current code is the <mark>Repository pattern</mark>. In [`src/analysis-store.js`](https://github.com/423F26/project1/blob/main/src/analysis-store.js#L48-L105), `openAnalysisStore` owns the SQLite connection and returns named operations such as `enqueue`, `get`, and `getMany`. The server calls those operations instead of embedding the job-storage SQL in each request handler.
+The storage code uses the <mark>Repository pattern</mark>. In [`src/analysis-store.js`](https://github.com/423F26/project1/blob/main/src/analysis-store.js#L56-L115), `openAnalysisStore` owns the SQLite connection and exposes operations such as `enqueue`, `get`, and `getMany`. The server calls these operations rather than putting job-storage SQL in individual request handlers. The company catalog is also exposed through this store.
 
-We used this separation to keep database work in one place and make the server's request flow easier to read. A direct database query in every route might use fewer layers initially, but would mix HTTP handling with storage details and make shared validation and transaction behavior harder to maintain. The pattern is modest rather than a large framework, which fits the size of this project.
+This keeps database details and related validation in one place, so request-handling code can focus on the web interaction. Writing SQL directly in every route might have been quicker for the first query, but repeated queries and transaction handling would become harder to update consistently. The repository is a small interface over the database, which suits this project's scale without adding a large framework.
 
 ## 4. Technical writing
 
-The project's technical documents are maintained with the code in `docs/`:
+The technical documents that accompany the program are maintained in the repository:
 
-- [Architecture](ARCHITECTURE.md) describes components, API behavior, data flow, and security boundaries.
-- [Operations](OPERATIONS.md) explains local setup, running the app and worker, and deployment operations.
-- [Financial bias analysis specification](BIAS.md) records the intended review criteria and distinguishes planned bias analysis from the sentiment feature that currently runs.
+- [System architecture](ARCHITECTURE.md) describes the services, data flow, request routes, and security boundaries.
+- [Operations guide](OPERATIONS.md) explains how to use and run the application, its analysis workflow, and local setup.
+- [Financial bias review method](BIAS.md) defines the review areas, evidence expectations, and score limits.
+- [Model and software notices](MODEL-NOTICES.md) records model provenance and licensing constraints.
 
-These documents accompany the program and are updated as its behavior changes.
+These documents are versioned with the source so setup instructions and design decisions can be revised alongside the application.
 
 ## 5. UML
 
-The diagram below is a UML-style component view of the **current implementation**, based on the source code and [architecture document](ARCHITECTURE.md). 
+The repository does not contain an original UML diagram that can be verified as having been created before coding. The diagram below is a **retrospective, as-built view** of the implemented system; it should not be mistaken for a pre-coding design artifact. If the team has an original pre-coding diagram, it should replace or accompany this one for the assignment.
 
 ```mermaid
 classDiagram
     direction LR
 
     class Browser {
-        bilingual search and filing selection
+        bilingual filing search
+        filing selection
         company and report pages
     }
     class WebServer {
-        HTTPS routes and input validation
-        renders pages and serves APIs
+        HTTPS routes
+        request validation
+        serves UI and APIs
     }
     class CompanySearch {
         searchUs()
         searchGermany()
     }
     class CompanyPages {
-        company and report routes
-        document viewer routes
+        company and report pages
+        evidence viewer
     }
-    class RSSCollector {
-        collect SEC, BaFin, ECB feeds
-        persist feed history
+    class AnalysisStore {
+        enqueue jobs
+        read job and catalog data
     }
     class CompanyCatalog {
         companies and filing metadata
-        reports and assessments
-    }
-    class AnalysisStore {
-        queue sentiment jobs
-        shared SQLite access
+        report records
     }
     class WorkerScheduler {
-        serialize background jobs
+        serialize queued work
+        recover interrupted jobs
     }
     class AnalysisWorker {
         retrieve and extract filings
-        translate German and classify sentiment
+        translate German passages
+        classify sentiment
     }
     class ReportWorker {
-        compare filings and build evidence-based reports
-        run local report inference
+        compare selected filings
+        validate evidence
+        generate local report
     }
-    class RSSDatabase {
-        saved feed items
-    }
-    class AnalysisDatabase {
+    class SQLiteDatabases {
+        feed history
         companies, filings, jobs, reports
     }
     class PublicSources {
@@ -121,38 +121,37 @@ classDiagram
         SEC, BaFin, ECB feeds
     }
     class LocalModels {
-        German translation model
-        FinBERT and report model
+        translation model
+        FinBERT
+        report model
     }
 
-    Browser --> WebServer : HTTPS requests
-    WebServer --> CompanySearch : company filing search
+    Browser --> WebServer : HTTPS
+    WebServer --> CompanySearch : search request
     CompanySearch --> PublicSources : query filings
-    CompanySearch --> CompanyCatalog : save search results
-    WebServer --> CompanyPages : company, report, document routes
-    CompanyPages --> CompanyCatalog : read and create reports
-    WebServer --> AnalysisStore : sentiment job APIs
+    CompanySearch --> CompanyCatalog : save metadata
+    WebServer --> CompanyPages : company and report routes
+    WebServer --> AnalysisStore : analysis APIs
+    CompanyPages --> CompanyCatalog : read cached records
     AnalysisStore --> CompanyCatalog : shared catalog
-    RSSCollector --> PublicSources : collect published updates
-    RSSCollector --> RSSDatabase : save feed history
-    CompanyCatalog --> AnalysisDatabase : persist metadata and reports
-    AnalysisStore --> AnalysisDatabase : persist job queue and artifacts
-    WorkerScheduler --> AnalysisWorker : run sentiment jobs
-    WorkerScheduler --> ReportWorker : run report jobs
-    AnalysisWorker --> PublicSources : retrieve selected documents
+    CompanyCatalog --> SQLiteDatabases : persist metadata
+    AnalysisStore --> SQLiteDatabases : persist jobs and artifacts
+    WorkerScheduler --> AnalysisWorker : sentiment jobs
+    WorkerScheduler --> ReportWorker : report jobs
+    AnalysisWorker --> PublicSources : retrieve documents
     AnalysisWorker --> LocalModels : translate and classify
-    AnalysisWorker --> AnalysisDatabase : save job results
-    ReportWorker --> LocalModels : generate report text
-    ReportWorker --> AnalysisDatabase : save validated reports
+    ReportWorker --> LocalModels : generate report
+    ReportWorker --> SQLiteDatabases : save validated report
 ```
-
 
 ## 6. Design trade-offs
 
-We run document retrieval and model inference in a separate worker rather than inside the web server. This uses more setup and system resources: the project has a second process, its own dependencies, and a larger memory allocation. In return, the web server can handle search and page requests without loading the language models or waiting for inference to finish. It also lets the worker apply document-size and storage limits independently. For a filing-analysis application, keeping model work separate was a reasonable trade-off for clearer resource boundaries, even though it makes local setup more involved. The deployment and request flow are described in [Architecture](ARCHITECTURE.md) and [Operations](OPERATIONS.md).
+We run document retrieval and model inference in a separate worker instead of inside the web server. This adds setup work, a second process, separate dependencies, and a larger memory requirement. In return, the web server does not need to load the models or wait for a long analysis before serving search and page requests. The worker can also apply its own document-size, time, and storage limits. Keeping model inference local means filing text is not sent to a hosted AI service, but users need a capable machine and the correct model runtime. For this project, we accepted the extra setup in exchange for separating the user-facing service from resource-intensive analysis.
 
 ## 7. Software development life cycle model
 
-Project 1 has been developed iteratively using sprints and a product backlog. The team can point to the maintained [Agile artifacts](agile/README.md) as its planning record. This document encapsulates all of the agile artifacts into one simple spreadsheet. Workload was divided into increments called "sprints." Working in sprints let us build and review the search interface, filing retrieval, and analysis pipeline as separate pieces rather than waiting until the end to see whether the application worked as a whole.
+We used an iterative Agile-style process: planned work in sprints, tracked tasks in a product backlog, and adjusted the interface as we learned more about the project. The backlog made task ownership and progress easier to see, and dividing work into smaller pieces helped us build the search, RSS feed, and analysis features in increments.
 
-Using the agile process allowed us to build in an efficient manner and improve the project as we came up with better and more thought out ideas. One example was in the RSS implementation when we originally planned to have it user-facing. Since the app is being build for people in the finance niche, it didn't make sense to have the user configure their own RSS feed. Communication between team members has gone smoothly due to a mutual exchange in phone numbers. 
+The process was not always as iterative as the theory suggests. Some interface and scope decisions came after related parts were already built, which created rework. We were also inconsistent about updating the project artifacts, and maintaining them sometimes felt separate from the implementation work. One example of changing direction was the RSS feed: we initially considered making it configurable by users, then decided that a fixed set of finance-related sources better fit the purpose of the site.
+
+If we started again, we would keep the backlog and sprint planning but test a basic user workflow earlier. Earlier testing could have revealed confusion about filing types, reporting years, and the filing-selection steps before more interface details were built. Overall, the sprint structure gave us a way to divide and review work, while late decisions and uneven artifact updates were the parts that hindered us.
