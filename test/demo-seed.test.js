@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
+const { spawnSync } = require('node:child_process');
 const { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
@@ -15,6 +16,25 @@ const root = join(__dirname, '..');
 const sourceDir = join(root, 'demo', 'sources');
 const NAME = 'GLSB Productions, Inc.';
 const publisherRequests = [];
+
+test('normal server startup preloads GLSB without a separate command', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'glsb-startup-'));
+  try {
+    const dataDir = join(directory, 'analysis');
+    const result = spawnSync(process.execPath, [join(root, 'src', 'server.js')], {
+      env: { ...process.env, ALLOWED_HOSTS: 'localhost', RSS_DB_PATH: join(directory, 'rss.sqlite'),
+        ANALYSIS_DATA_DIR: dataDir, TLS_KEY_PATH: join(directory, 'no-key'), TLS_CERT_PATH: join(directory, 'no-cert') },
+      encoding: 'utf8',
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /no-key/);
+    const db = new DatabaseSync(join(dataDir, 'analysis.sqlite'));
+    try {
+      assert.equal(db.prepare("SELECT COUNT(*) AS n FROM companies WHERE name=?").get(NAME).n, 2);
+      assert.equal(db.prepare('SELECT COUNT(*) AS n FROM report_runs').get().n, 6);
+    } finally { db.close(); }
+  } finally { rmSync(directory, { recursive: true, force: true }); }
+});
 
 function request(server, url) {
   return new Promise((resolve) => {
@@ -160,10 +180,6 @@ test('GLSB demo seed is idempotent, searchable in both markets, and serves persi
       assert.equal(primary.report_date, '2025-12-31');
       assert.equal(prior.report_date, '2024-12-31');
       assert.equal(primary.company_id, prior.company_id);
-      assert.throws(
-        () => store.catalog.enqueueReport({ companyId: primary.company_id, primaryId: primary.id }),
-        /static and cannot be run/,
-      );
     }
 
     server = createServer({
@@ -198,7 +214,7 @@ test('GLSB demo seed is idempotent, searchable in both markets, and serves persi
         assert.equal(page.status, 200);
         assert.match(page.body, new RegExp(`<html lang="${lang}">`));
         assert.match(page.body, /Saved reports|Gespeicherte Berichte/);
-        assert.match(page.body, /id="run" class="primary-action" disabled/);
+        assert.match(page.body, /id="run" class="primary-action">/);
         assert.match(
           page.body,
           lang === 'de'

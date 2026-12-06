@@ -36,7 +36,7 @@ Company pages show saved reports and report history alongside manual report setu
 
 The feed database and analysis database are separate. Feed rows key on source, upstream item ID, and document link, preserving an older link when a publisher reuses an ID; first-discovery time remains stable across repeat scrapes and duplicate feeds. German company identity uses the exact normalized registry description—Zwicky does not guess fuzzy matches. Publisher failures can fall back to matching saved company metadata.
 
-The optional GLSB demo uses fictional company identities. Six static, evidence-linked reports are seeded without model execution; source hashes and quoted anchors are checked, but these checks do not independently validate financial conclusions or calibrate scores. Demo records never enter regulator catalogs or Recent Filings. They can be seeded into the app's analysis volume or into the separate demo deployment's dedicated volumes.
+GLSB is a fictional company automatically preloaded in both markets. Six static, evidence-linked reports are loaded without model execution; source hashes and quoted anchors are checked, but these checks do not independently validate financial conclusions or calibrate scores. These records never enter regulator catalogs or Recent Filings.
 
 ## Repository layout
 

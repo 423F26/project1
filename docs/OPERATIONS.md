@@ -97,18 +97,9 @@ The Gemma source repository is gated. Before publishing worker images, accept th
 
 The direct server binds to `0.0.0.0`; development binds to loopback. Forwarded IP headers are ignored, so clients behind one tunnel may share a rate limit. Never commit `.env`, certificates, private keys, models, or runtime data.
 
-### GLSB demo deployment
+### Preloaded example company
 
-The GLSB company and documents are fictional and are kept out of regulator catalogs and Recent Filings. To add them to an existing deployment, run `node /app/demo/seed.js` in the app container after updating its image. This writes to that deployment's analysis volume; search for GLSB Productions to open the reports.
-
-Alternatively, the demo Compose file uses loopback port `19284` and dedicated named volumes (`glsb_demo_rss_data`, `glsb_demo_analysis_data`), separate from production. Set a dedicated hostname and matching TLS certificate, create an uncommitted `.env.demo` from `.env.example`, and run:
-
-```sh
-docker compose --env-file .env.demo -f compose.demo.yaml up -d --build
-docker compose --env-file .env.demo -f compose.demo.yaml run --rm --no-deps demo-seed
-```
-
-The seed is idempotent and refuses conflicting artifacts. It checks pinned hashes for the reviewed source documents, validates evidence quotes, and stores six static bilingual reports from `demo/reports.json` without running a model or queuing analysis. Fictional demo filings cannot be submitted for a new report; real filings still support manual local analysis. Editing a source requires a new manual review and updated hash. Annual reports compare to the prior annual report; interim reports do not compare six-month flows with full-year flows. The preliminary 100 scores mean no qualifying issue was identified in these reviewed fictional documents; they do not establish neutrality, external accuracy, or score calibration. Quota-pruned reports remain unavailable after reseeding. `docker compose ... down` retains demo data; `down -v` erases it.
+GLSB Productions is fictional and is automatically added to the analysis volume at startup. Search for it in either market to see six prewritten bilingual reports and their source documents. They are not regulator filings and do not appear in Recent Filings. Loading them does not run a model. The source hashes and evidence quotes are checked during the initial load; the preliminary scores are not externally verified or calibrated. Quota-pruned reports remain unavailable.
 
 ### Storage and retention
 

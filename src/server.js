@@ -342,6 +342,7 @@ if (require.main === module) {
   const store = openStore(process.env.RSS_DB_PATH ?? '/data/rss.sqlite');
   const analysisDataDir = process.env.ANALYSIS_DATA_DIR ?? '/analysis';
   mkdirSync(analysisDataDir, { recursive: true });
+  require('../demo/seed').seed({ dataDir: analysisDataDir });
   const analysisStore = openAnalysisStore(join(analysisDataDir, 'analysis.sqlite'));
   const server = createServer({ tls: { key: readFileSync(key), cert: readFileSync(cert), minVersion: 'TLSv1.2' }, allowedHosts, rateLimit, html: readFileSync(`${__dirname}/../public/index.html`, 'utf8'), store, analysisStore, analysisDataDir });
   server.listen(port, '0.0.0.0', () => console.log(`Listening on https://0.0.0.0:${port}`));

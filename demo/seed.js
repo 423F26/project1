@@ -148,6 +148,13 @@ function seed({
       db.exec(
         "ALTER TABLE company_filings ADD COLUMN source_description TEXT NOT NULL DEFAULT ''",
       );
+    const result = {
+      companies: [usCompanyId, deCompanyId],
+      filings: filings.map((filing) => sha256(`${filing.market}:local-fictional:${filing.code}`)),
+      reports: JSON.parse(readFileSync(join(__dirname, 'reports.json'), 'utf8')).map((report) => report.id),
+    };
+    if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='glsb_seed_complete'").get())
+      return result;
 
     const documents = filings.map((filing) => {
       const source = readFileSync(join(sourceDir, filing.file));
@@ -349,16 +356,14 @@ function seed({
           ],
         );
       }
+      db.exec('CREATE TABLE glsb_seed_complete (completed INTEGER NOT NULL)');
+      db.exec('INSERT INTO glsb_seed_complete VALUES (1)');
       db.exec('COMMIT');
     } catch (error) {
       db.exec('ROLLBACK');
       throw error;
     }
-    return {
-      companies: [usCompanyId, deCompanyId],
-      filings: documents.map(({ id }) => id),
-      reports: reports.map(({ id }) => id),
-    };
+    return result;
   } finally {
     db.close();
   }

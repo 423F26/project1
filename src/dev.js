@@ -27,6 +27,7 @@ mkdirSync(dataDirectory, { recursive: true });
 const store = openStore(join(dataDirectory, 'rss.sqlite'));
 const analysisDirectory = join(dataDirectory, 'analysis');
 mkdirSync(analysisDirectory, { recursive: true });
+require('../demo/seed').seed({ dataDir: analysisDirectory });
 const analysisStore = openAnalysisStore(join(analysisDirectory, 'analysis.sqlite'));
 const port = Number(process.env.PORT ?? 8443);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be an integer from 1 to 65535');
