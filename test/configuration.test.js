@@ -12,12 +12,40 @@ test('validates and normalizes allowed hosts', () => {
   assert.throws(() => hosts('https://bad.example.com'));
 });
 
-function request(server, { method = 'GET', url = '/', host = 'plaintext.example.com', headers = {} } = {}) {
+test('defaults direct, development, Docker, and Compose request budgets to 12000', () => {
+  assert.match(readFileSync(require.resolve('../src/server.js'), 'utf8'), /RATE_LIMIT \?\? 12000/);
+  assert.match(readFileSync(require.resolve('../src/dev.js'), 'utf8'), /RATE_LIMIT \?\? 12000/);
+  assert.match(readFileSync(require.resolve('../Dockerfile'), 'utf8'), /RATE_LIMIT=12000/);
+  assert.match(readFileSync(require.resolve('../compose.yaml'), 'utf8'), /RATE_LIMIT: \$\{RATE_LIMIT:-12000\}/);
+  assert.match(readFileSync(require.resolve('../.env.example'), 'utf8'), /^RATE_LIMIT=12000$/m);
+});
+
+test('app image includes the static demo seed and sources', () => {
+  assert.match(readFileSync(require.resolve('../Dockerfile'), 'utf8'), /^COPY --chown=node:node demo \.\/demo$/m);
+});
+
+test('enforces the configured per-address request limit and resets after one minute', () => {
+  const html = readFileSync(require.resolve('../public/index.html'), 'utf8');
+  let now = new Date(0);
+  const server = createServer({ tls: {}, allowedHosts: new Set(['plaintext.example.com']), rateLimit: 2, html, now: () => now });
+  assert.equal(request(server).status, 200);
+  assert.equal(request(server).status, 200);
+  assert.equal(request(server).status, 429);
+  assert.equal(request(server, { remoteAddress: '127.0.0.2' }).status, 200);
+  now = new Date(59_999);
+  assert.equal(request(server).status, 429);
+  now = new Date(60_000);
+  assert.equal(request(server).status, 200);
+  assert.equal(request(server).status, 200);
+  assert.equal(request(server).status, 429);
+});
+
+function request(server, { method = 'GET', url = '/', host = 'plaintext.example.com', headers = {}, remoteAddress = '127.0.0.1' } = {}) {
   const input = new EventEmitter();
   input.method = method;
   input.url = url;
   input.headers = { host, ...headers };
-  input.socket = { remoteAddress: '127.0.0.1' };
+  input.socket = { remoteAddress };
   const output = {
     writeHead(status, responseHeaders) { this.status = status; this.headers = responseHeaders; },
     end(body) { this.body = body; }

@@ -5,6 +5,7 @@ import hashlib
 from html import unescape
 import io
 import json
+import logging
 import math
 import os
 from pathlib import Path
@@ -18,6 +19,8 @@ from contextlib import contextmanager, nullcontext
 from decimal import Decimal
 from fractions import Fraction
 import analysis_worker as legacy
+
+logger = logging.getLogger(__name__)
 
 DATA = legacy.DATA_DIR
 LIBRARY = DATA / "library"
@@ -1197,9 +1200,20 @@ def process_report(db, run, generate_factory=model_client):
                 )
                 for a in aa:
                     anchors[(fid, a["id"])] = a
-            except (legacy.Unavailable, OSError, ValueError) as e:
-                payload["filings"][-1].update(status="unavailable", error=str(e)[:400])
-                errors.append(f"{filing['title']}: {str(e)[:400]}")
+            except legacy.Unavailable as e:
+                error = str(e)[:400]
+                payload["filings"][-1].update(status="unavailable", error=error)
+                errors.append(f"{filing['title']}: {error}")
+            except (OSError, ValueError) as e:
+                logger.exception(
+                    "Report run %s could not retrieve filing %s", run["id"], fid
+                )
+                error = (
+                    f"Document retrieval failed ({type(e).__name__}). "
+                    "See worker logs for details."
+                )
+                payload["filings"][-1].update(status="unavailable", error=error)
+                errors.append(f"{filing['title']}: {error}")
         payload["coverage"]["total"] = len(anchors)
         if not anchors:
             raise legacy.Unavailable(
@@ -1460,33 +1474,51 @@ def process_report(db, run, generate_factory=model_client):
                 db.commit()
                 try:
                     assessment(db, run["company_id"], generate, current=run["id"])
-                except (legacy.Unavailable, OSError, ValueError, TypeError, AttributeError) as e:
-                    print(
-                        f"Report {run['id']} saved; company assessment was not refreshed ({type(e).__name__}).",
-                        file=sys.stderr,
-                        flush=True,
+                except Exception as e:
+                    logger.exception(
+                        "Report run %s company assessment failed", run["id"]
                     )
+                    saved_error = (
+                        f"Company assessment was not refreshed ({type(e).__name__}). "
+                        "See worker logs for details."
+                    )
+                    db.execute(
+                        "UPDATE report_runs SET error=? WHERE id=?",
+                        (saved_error, run["id"]),
+                    )
+                    db.commit()
                     payload["limits"]["en"] += " The separate company assessment was not refreshed."
                     payload["limits"]["de"] += " Die separate Unternehmensbewertung wurde nicht aktualisiert."
             payload["elapsedSeconds"] = round(time.monotonic() - start, 2)
-            checkpoint(db, run, payload, "partial")
+            saved_error = db.execute(
+                "SELECT error FROM report_runs WHERE id=?", (run["id"],)
+            ).fetchone()[0]
+            checkpoint(db, run, payload, "partial", saved_error)
             db.execute(
                 "UPDATE report_runs SET stage='finished' WHERE id=?", (run["id"],)
             )
             db.commit()
     except Exception as e:
-        stage = db.execute(
+        stage_row = db.execute(
             "SELECT stage FROM report_runs WHERE id=?", (run["id"],)
-        ).fetchone()[0]
-        print(
-            f"Report {run['id']} stopped during {stage} ({type(e).__name__}); see saved report error.",
-            file=sys.stderr,
-            flush=True,
-        )
+        ).fetchone()
+        stage = stage_row["stage"] if stage_row else "unknown"
+        if isinstance(e, legacy.Unavailable):
+            error = str(e)[:400]
+        elif isinstance(e, TimeoutError) and "deadline" in str(e).lower():
+            error = "One-hour report deadline reached."
+        else:
+            logger.exception(
+                "Report run %s stopped during stage %s", run["id"], stage
+            )
+            error = (
+                f"Report stopped during {stage} ({type(e).__name__}). "
+                "See worker logs for details."
+            )
         payload["elapsedSeconds"] = round(time.monotonic() - start, 2)
         payload["limits"] = {
-            "en": "Incomplete review: " + str(e)[:400],
-            "de": "Unvollständige Prüfung. Details: " + str(e)[:400],
+            "en": "Incomplete review: " + error,
+            "de": "Unvollständige Prüfung. Details: " + error,
         }
         try:
             checkpoint(
@@ -1494,7 +1526,7 @@ def process_report(db, run, generate_factory=model_client):
                 run,
                 payload,
                 "partial" if payload["coverage"]["reviewed"] else "unavailable",
-                str(e),
+                error,
                 preserve_equal=payload["scoreGate"] != "rejected-output",
             )
         except (legacy.Unavailable, OSError) as saving:
@@ -1502,11 +1534,21 @@ def process_report(db, run, generate_factory=model_client):
             old = db.execute(
                 "SELECT payload FROM report_runs WHERE id=?", (run["id"],)
             ).fetchone()
+            if isinstance(saving, legacy.Unavailable):
+                save_error = str(saving)[:400]
+            else:
+                logger.exception(
+                    "Report run %s could not save its failure checkpoint", run["id"]
+                )
+                save_error = (
+                    f"Report checkpoint failed ({type(saving).__name__}). "
+                    "See worker logs for details."
+                )
             db.execute(
                 "UPDATE report_runs SET status=?,error=?,completed_at=? WHERE id=?",
                 (
                     "partial" if old["payload"] else "unavailable",
-                    str(saving)[:500],
+                    save_error,
                     now(),
                     run["id"],
                 ),

@@ -5,7 +5,8 @@ COPY --chown=node:node package.json package-lock.json ./
 RUN apk add --no-cache python3 && npm ci --omit=dev && mkdir /data && chown node:node /data
 COPY --chown=node:node src ./src
 COPY --chown=node:node public ./public
+COPY --chown=node:node demo ./demo
 USER node
-ENV NODE_ENV=production PORT=19283 RATE_LIMIT=600
+ENV NODE_ENV=production PORT=19283 RATE_LIMIT=12000
 EXPOSE 19283
 CMD ["node", "src/server.js"]

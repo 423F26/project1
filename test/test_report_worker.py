@@ -49,6 +49,23 @@ def finding(**kwargs):
     }
 
 
+def report_db():
+    db = sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    db.executescript(Path(worker.__file__).with_name("analysis-schema.sql").read_text())
+    db.execute("INSERT INTO companies VALUES('company','US','1','Example','')")
+    db.execute(
+        "INSERT INTO company_filings(id,company_id,source_key,market,url,title) "
+        "VALUES('a','company','US:filing','US','https://www.sec.gov/example','Report')"
+    )
+    db.execute(
+        "INSERT INTO report_runs(id,company_id,primary_id,filing_ids,status,stage,created_at) "
+        "VALUES('run','company','a','[\"a\"]','running','starting','2026-01-01')"
+    )
+    db.commit()
+    return db
+
+
 class ReportTests(unittest.TestCase):
     def test_model_client_constrains_report_collections_and_rejects_token_limit(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -605,7 +622,8 @@ class ReportTests(unittest.TestCase):
             worker.process_report(db, db.execute("SELECT * FROM report_runs").fetchone(), fake)
         run = db.execute("SELECT * FROM report_runs").fetchone()
         payload = json.loads(run["payload"])
-        self.assertEqual((run["status"], run["stage"], run["error"]), ("partial", "finished", ""))
+        self.assertEqual((run["status"], run["stage"]), ("partial", "finished"))
+        self.assertIn("Company assessment was not refreshed (ValueError)", run["error"])
         self.assertEqual(payload["coverage"]["reviewed"], 1)
         self.assertEqual(payload["coverage"]["total"], 2)
         self.assertEqual(payload["summary"][0]["text"], B("Revenue increased"))
@@ -837,6 +855,69 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(saved["status"], "partial")
         self.assertEqual(saved["error"], "retry failed")
         db.close()
+
+    def test_unexpected_retrieval_error_logs_traceback_and_hides_details(self):
+        db = report_db()
+        self.addCleanup(db.close)
+        with (
+            patch.object(worker, "retrieve", side_effect=OSError("private retrieval detail")),
+            self.assertLogs(worker.__name__, level="ERROR") as captured,
+        ):
+            worker.process_report(db, db.execute("SELECT * FROM report_runs").fetchone())
+        report = db.execute("SELECT status,error,payload FROM report_runs").fetchone()
+        payload = json.loads(report["payload"])
+        self.assertEqual(report["status"], "unavailable")
+        self.assertIn("OSError", report["error"])
+        self.assertNotIn("private retrieval detail", report["error"])
+        self.assertNotIn("private retrieval detail", payload["filings"][0]["error"])
+        self.assertIn("Traceback (most recent call last)", "\n".join(captured.output))
+        self.assertIn("private retrieval detail", "\n".join(captured.output))
+
+    def test_unexpected_report_error_logs_traceback_and_hides_details(self):
+        db = report_db()
+        self.addCleanup(db.close)
+        anchor = {**ANCHORS[("a", "page-1")], "id": "page-1"}
+
+        @contextmanager
+        def broken(_deadline):
+            raise TypeError("private model setup detail")
+            yield
+
+        with (
+            patch.object(worker, "retrieve", return_value=([anchor], {})),
+            self.assertLogs(worker.__name__, level="ERROR") as captured,
+        ):
+            worker.process_report(db, db.execute("SELECT * FROM report_runs").fetchone(), broken)
+        report = db.execute("SELECT status,error,payload FROM report_runs").fetchone()
+        payload = json.loads(report["payload"])
+        self.assertEqual(report["status"], "unavailable")
+        self.assertIn("TypeError", report["error"])
+        self.assertNotIn("private model setup detail", report["error"])
+        self.assertNotIn("private model setup detail", payload["limits"]["en"])
+        self.assertIn("Traceback (most recent call last)", "\n".join(captured.output))
+        self.assertIn("private model setup detail", "\n".join(captured.output))
+
+    def test_assessment_failure_logs_traceback_and_keeps_safe_report(self):
+        db = report_db()
+        self.addCleanup(db.close)
+        anchor = {**ANCHORS[("a", "page-1")], "id": "page-1"}
+
+        @contextmanager
+        def fake(_deadline):
+            yield lambda _instruction, _content: {"summary": [], "findings": [], "risks": []}
+
+        with (
+            patch.object(worker, "retrieve", return_value=([anchor], {})),
+            patch.object(worker, "assessment", side_effect=RuntimeError("private assessment detail")),
+            self.assertLogs(worker.__name__, level="ERROR") as captured,
+        ):
+            worker.process_report(db, db.execute("SELECT * FROM report_runs").fetchone(), fake)
+        report = db.execute("SELECT status,error,payload FROM report_runs").fetchone()
+        self.assertEqual(report["status"], "partial")
+        self.assertIn("RuntimeError", report["error"])
+        self.assertNotIn("private assessment detail", report["error"])
+        self.assertIn("Traceback (most recent call last)", "\n".join(captured.output))
+        self.assertIn("private assessment detail", "\n".join(captured.output))
 
 
 if __name__ == "__main__":

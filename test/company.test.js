@@ -260,6 +260,12 @@ test('company/report APIs validate input, preserve manual execution and isolate 
       coverage: { reviewed: 2, total: 3, rejected: 1, complete: false },
       scoreGate: 'approved',
       score: 70,
+      risks: [{
+        category: 'liquidity',
+        text: { en: 'Reported cash.', de: 'Ausgewiesene Zahlungsmittel.' },
+        value: 12,
+        unit: 'USD',
+      }],
       filings: [{
         id: f.id,
         title: 'Example',
@@ -285,6 +291,7 @@ test('company/report APIs validate input, preserve manual execution and isolate 
     const partial = await req(server, selected);
     assert.match(partial.body, /2 of 3 passages reviewed/);
     assert.match(partial.body, /Preliminary bias score for covered material: 0\/100/);
+    assert.match(partial.body, /Value: 12 · Unit: USD/);
     assert.match(partial.body, /may miss bias or misinterpret disclosures/);
     const german = await req(server, selected + '&lang=de');
     assert.match(german.body, /2 von 3 Textabschnitten geprüft/);

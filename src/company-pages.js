@@ -11,7 +11,7 @@ const esc = (v) =>
         c
       ],
   );
-const idPattern = /^(?:us-\d{10}|de-[a-f0-9]{64})$/;
+const idPattern = /^(?:us-\d{10}|us-local-[a-f0-9]{64}|de-[a-f0-9]{64})$/;
 const uuidPattern = /^[a-f0-9-]{36}$/;
 const json = (value) => JSON.stringify(value).replace(/</g, '\\u003c');
 const style = readFileSync(join(__dirname, '../public/company.css'), 'utf8');
@@ -119,7 +119,7 @@ function evidence(items, lang, reportId, target = 'what-changed') {
     .join('');
 }
 function reportText(value, lang) {
-  return String(typeof value === 'string' ? value : value?.[lang] || value?.en || '');
+  return String(typeof value === 'string' || typeof value === 'number' ? value : value?.[lang] || value?.en || '');
 }
 function reportItems(items) {
   return Array.isArray(items)
@@ -262,9 +262,16 @@ function reportBody(r, lang) {
       : ` Rejected items: ${rejected}.`;
 
   const score = preliminaryScore(p),
+    reviewWarning = p.reviewMethod === 'manual'
+      ? de
+        ? 'Die manuelle Prüfung kann Bias übersehen oder Offenlegungen falsch einordnen.'
+        : 'Manual review may miss bias or misinterpret disclosures.'
+      : de
+        ? 'Die automatische Prüfung kann Bias übersehen oder Offenlegungen falsch einordnen.'
+        : 'Automated review may miss bias or misinterpret disclosures.',
     scoreMarkup =
       score !== null
-        ? `<p class="report-score"><strong>${de ? 'Vorläufiger Bias-Score für das erfasste Material' : 'Preliminary bias score for covered material'}: ${score}/100.</strong> ${de ? '100 bedeutet am wenigsten erkannten Bias, 0 am meisten. Die automatische Prüfung kann Bias übersehen oder Offenlegungen falsch einordnen. Der Score gilt nur für das erfasste Material; er bestätigt weder Richtigkeit noch Vollständigkeit der Unterlagen, ist kein unternehmensweiter Score und keine Anlageberatung.' : "100 means least detected bias; 0 means most. Automated review may miss bias or misinterpret disclosures. This score applies only to covered material; it does not verify the filings' accuracy or completeness, is not a company-wide score, and is not investment advice."}</p>`
+        ? `<p class="report-score"><strong>${de ? 'Vorläufiger Bias-Score für das erfasste Material' : 'Preliminary bias score for covered material'}: ${score}/100.</strong> ${de ? '100 bedeutet am wenigsten erkannten Bias, 0 am meisten. ' : '100 means least detected bias; 0 means most. '}${reviewWarning} ${de ? 'Der Score gilt nur für das erfasste Material; er bestätigt weder Richtigkeit noch Vollständigkeit der Unterlagen, ist kein unternehmensweiter Score und keine Anlageberatung.' : "This score applies only to covered material; it does not verify the filings' accuracy or completeness, is not a company-wide score, and is not investment advice."}</p>`
         : `<p class="report-score">${de ? 'Bias-Score nicht verfügbar' : 'Bias score unavailable'}: ${
             p.scoreGate === 'no-reviewed-content'
                 ? de
@@ -361,7 +368,7 @@ function reportBody(r, lang) {
               [de ? 'Zeitraum' : 'Period', x.period],
             ].filter(([, value]) => value !== undefined && value !== null && value !== '');
             const labeledValues = values.length
-              ? `<p>${values.map(([label, value]) => `${label}: ${esc(value)}`).join(' · ')}</p>`
+              ? `<p>${values.map(([label, value]) => `${label}: ${esc(localized(value))}`).join(' · ')}</p>`
               : '';
             return `${paragraphs(x.text, entryText)}${labeledValues}${paragraphs(x.definition, entryText)}${renderEvidence(x.evidence, 'financial-risk')}`;
           })
@@ -504,10 +511,17 @@ async function handleCompanyRequest({
         ? `<section><h2>${de ? 'Gespeicherte Berichte' : 'Saved reports'}</h2><ul>${c.reports.map((report) => `<li><a data-keep-selection href="?${historyLink(report.id)}">${esc(report.created_at)}</a> · ${stateText(report.status, lang)}</li>`).join('')}</ul>${[reportOffset ? Math.max(0, reportOffset - 20) : null, reportOffset + 20 < c.reportTotal ? reportOffset + 20 : null].map((next, i) => next === null ? '' : `<a data-keep-selection href="?${esc(new URLSearchParams({lang, ...(selectedReport ? { report: selectedReport.id } : {}), reportOffset: next, state: JSON.stringify(selection)}))}">${i ? (de ? 'Ältere Berichte' : 'Older reports') : (de ? 'Neuere Berichte' : 'Newer reports')}</a>`).join(' ')}</section>`
         : '';
       const report = selectedReport ? reportBody(selectedReport, lang) : `<p>${de ? 'Noch kein gespeicherter Bericht.' : 'No saved report yet.'}</p>`;
-      const body = `<h1>${esc(c.name)}</h1><p class="muted">${c.market === 'US' ? `${de ? 'Vereinigte Staaten' : 'United States'} · ${esc(c.ticker)} · CIK ${esc(c.identity)}` : de ? 'Deutschland' : 'Germany'}</p>${report}${history}<section><h2>${de ? 'Bericht manuell starten' : 'Run report manually'}</h2><div class="controls"><label>${de ? 'Hauptdokument' : 'Primary filing'}<select id="primary"><option value="">${de ? 'Auswählen' : 'Choose filing'}</option>${opts(selection.primaryId)}</select></label><label>${de ? 'Vergleich bestätigen oder weglassen' : 'Confirm or omit prior filing'}<select id="prior"${selection.primaryId ? '' : ' disabled'}><option value="">${de ? 'Kein Vergleich' : 'No comparison'}</option>${opts(selection.priorId)}</select></label></div><p>${de ? 'Wählen Sie das Hauptdokument und optional einen Vergleichszeitraum. Ein passender früherer Bericht kann vorgeschlagen werden.' : 'Choose a primary filing and optionally a prior period for comparison. A matching earlier filing may be suggested.'}</p><div class="report-actions"><button id="run" class="primary-action">${de ? 'Auswahl bestätigen und Bericht starten' : 'Confirm selection and run report'}</button></div><p id="status" role="status"></p><a id="new-report-link" hidden>${de ? 'Bericht öffnen' : 'Open report'}</a></section>`;
+      const usIdentity = c.market === 'US'
+        ? [c.ticker, /^\d{10}$/.test(c.identity) ? `CIK ${c.identity}` : ''].filter(Boolean).map(esc).join(' · ')
+        : '';
+      const fictional = c.id.startsWith('us-local-') || c.identity.startsWith('local-fictional:');
+      const body = `<h1>${esc(c.name)}</h1><p class="muted">${c.market === 'US' ? `${de ? 'Vereinigte Staaten' : 'United States'}${usIdentity ? ` · ${usIdentity}` : ''}` : de ? 'Deutschland' : 'Germany'}</p>${report}${history}<section><h2>${de ? 'Bericht manuell starten' : 'Run report manually'}</h2><div class="controls"><label>${de ? 'Hauptdokument' : 'Primary filing'}<select id="primary"><option value="">${de ? 'Auswählen' : 'Choose filing'}</option>${opts(selection.primaryId)}</select></label><label>${de ? 'Vergleich bestätigen oder weglassen' : 'Confirm or omit prior filing'}<select id="prior"${selection.primaryId ? '' : ' disabled'}><option value="">${de ? 'Kein Vergleich' : 'No comparison'}</option>${opts(selection.priorId)}</select></label></div><p>${de ? 'Wählen Sie das Hauptdokument und optional einen Vergleichszeitraum. Ein passender früherer Bericht kann vorgeschlagen werden.' : 'Choose a primary filing and optionally a prior period for comparison. A matching earlier filing may be suggested.'}</p><div class="report-actions"><button id="run" class="primary-action">${de ? 'Auswahl bestätigen und Bericht starten' : 'Confirm selection and run report'}</button></div><p id="status" role="status"></p><a id="new-report-link" hidden>${de ? 'Bericht öffnen' : 'Open report'}</a></section>`;
+      const displayBody = fictional
+        ? body.replace('<button id="run" class="primary-action">', '<button id="run" class="primary-action" disabled>')
+        : body;
       const p = page(
         c.name,
-        body,
+        displayBody,
         { lang, id: c.id, selection, reportId: selectedReport?.id, reportStatus: selectedReport?.status, labels: Object.fromEntries(Object.entries(states).map(([key, labels]) => [key, labels[de ? 1 : 0]])) },
         companyScript,
       );

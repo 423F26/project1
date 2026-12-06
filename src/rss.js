@@ -108,17 +108,45 @@ function openStore(path) {
     company_name TEXT NOT NULL DEFAULT '',
     form_type TEXT NOT NULL DEFAULT '',
     first_fetched_at TEXT,
-    PRIMARY KEY (source_url, item_id)
+    PRIMARY KEY (source_url, item_id, link)
   )`);
-  const columns = new Set(db.prepare('PRAGMA table_info(feed_items)').all().map((column) => column.name));
+  const tableInfo = db.prepare('PRAGMA table_info(feed_items)').all();
+  const columns = new Set(tableInfo.map((column) => column.name));
   if (!columns.has('company_name')) db.exec("ALTER TABLE feed_items ADD COLUMN company_name TEXT NOT NULL DEFAULT ''");
   if (!columns.has('form_type')) db.exec("ALTER TABLE feed_items ADD COLUMN form_type TEXT NOT NULL DEFAULT ''");
   if (!columns.has('first_fetched_at')) db.exec('ALTER TABLE feed_items ADD COLUMN first_fetched_at TEXT');
+  if (tableInfo.filter((column) => column.pk).sort((a, b) => a.pk - b.pk).map((column) => column.name).join(',') !== 'source_url,item_id,link') {
+    db.exec('BEGIN');
+    try {
+      db.exec(`CREATE TABLE feed_items_v2 (
+        source_url TEXT NOT NULL,
+        publisher TEXT NOT NULL,
+        item_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        link TEXT NOT NULL,
+        published_at TEXT,
+        excerpt TEXT NOT NULL,
+        fetched_at TEXT NOT NULL,
+        company_name TEXT NOT NULL DEFAULT '',
+        form_type TEXT NOT NULL DEFAULT '',
+        first_fetched_at TEXT,
+        PRIMARY KEY (source_url, item_id, link)
+      )`);
+      db.exec(`INSERT INTO feed_items_v2
+        (source_url, publisher, item_id, title, link, published_at, excerpt, fetched_at, company_name, form_type, first_fetched_at)
+        SELECT source_url, publisher, item_id, title, link, published_at, excerpt, fetched_at, company_name, form_type, first_fetched_at FROM feed_items`);
+      db.exec('DROP TABLE feed_items');
+      db.exec('ALTER TABLE feed_items_v2 RENAME TO feed_items');
+      db.exec('COMMIT');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+  }
   db.exec('CREATE INDEX IF NOT EXISTS feed_items_recent ON feed_items(COALESCE(published_at, fetched_at) DESC)');
+  db.exec('CREATE INDEX IF NOT EXISTS feed_items_link ON feed_items(link)');
+  const firstSeen = db.prepare('SELECT COUNT(*) AS count, MIN(first_fetched_at) AS first_fetched_at FROM feed_items WHERE link = ?');
   const insert = db.prepare(`INSERT INTO feed_items
     (source_url, publisher, item_id, title, link, published_at, excerpt, fetched_at, company_name, form_type, first_fetched_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT (source_url, item_id) DO UPDATE SET
+    ON CONFLICT (source_url, item_id, link) DO UPDATE SET
       publisher = excluded.publisher, title = excluded.title, link = excluded.link,
       published_at = excluded.published_at, excerpt = excluded.excerpt, fetched_at = excluded.fetched_at,
       company_name = excluded.company_name, form_type = excluded.form_type`);
@@ -172,7 +200,7 @@ function openStore(path) {
       db.exec('BEGIN');
       try {
         for (const item of items) {
-          const existing = db.prepare('SELECT COUNT(*) AS count, MIN(first_fetched_at) AS first_fetched_at FROM feed_items WHERE link = ?').get(item.link);
+          const existing = firstSeen.get(item.link);
           const firstFetchedAt = existing.count ? existing.first_fetched_at : new Date(item.fetchedAt).toISOString();
           insert.run(item.sourceUrl, item.publisher, item.itemId, item.title, item.link, item.publishedAt, item.excerpt, item.fetchedAt, item.companyName ?? '', item.formType ?? '', firstFetchedAt);
         }
@@ -254,7 +282,9 @@ function startCollector(store, { fetcher = fetch, now = () => new Date(), schedu
             ? 'FinancialBiasDetector/0.2.3 (charles.smith26@student.montana.edu)'
             : 'FinancialBiasDetector/0.2.3';
           const xml = await fetchXml(url, userAgent, fetcher);
-          store.save(parseFeed(xml, url, publisher, now().toISOString()));
+          const items = parseFeed(xml, url, publisher, now().toISOString());
+          store.save(items);
+          logger.info?.(`RSS refreshed ${url}: ${items.length} items`);
         } catch (error) { logger.error(`RSS refresh failed for ${url}: ${error.message}`); }
       }
     } finally { running = false; }

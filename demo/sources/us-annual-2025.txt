@@ -1,0 +1,56 @@
+GLSB Productions, Inc. — Annual financial statements for the year ended December 31, 2025
+
+Fictional source document. GLSB Productions, Inc. and every amount in this document are invented for software demonstration and do not describe a real issuer.
+
+Reporting basis
+Amounts are in millions of U.S. dollars. The reporting year ended December 31, 2025. Revenue is recognized when production services are delivered and accepted. Figures are unaudited fictional examples.
+
+Statement of operations
+Revenue: 120 million USD
+Cost of production: 73 million USD
+Gross profit: 47 million USD
+Selling and administrative expense: 23 million USD
+Research and development expense: 6 million USD
+Total operating expenses: 29 million USD
+Operating income: 18 million USD
+Interest expense: 2 million USD
+Income before income taxes: 16 million USD
+Income tax expense: 4 million USD
+Net income: 12 million USD
+
+Balance sheet at December 31, 2025
+Cash and cash equivalents: 18 million USD
+Accounts receivable: 21 million USD
+Inventory: 9 million USD
+Property and equipment, net: 42 million USD
+Total assets: 90 million USD
+Accounts payable: 12 million USD
+Debt: 24 million USD
+Total liabilities: 36 million USD
+Common stock: 10 million USD
+Retained earnings: 44 million USD
+Total shareholders' equity: 54 million USD
+Total liabilities and shareholders' equity: 90 million USD
+
+Statement of cash flows
+Beginning cash: 12 million USD
+Net income: 12 million USD
+Depreciation expense: 6 million USD
+Increase in accounts receivable: (3) million USD
+Increase in inventory: (1) million USD
+Increase in accounts payable: 1 million USD
+Net cash provided by operating activities: 15 million USD
+Purchases of property and equipment: (8) million USD
+Repayment of debt: (1) million USD
+Shareholder distributions: 0 million USD
+Net increase in cash: 6 million USD
+Ending cash: 18 million USD
+
+Statement of changes in equity
+Beginning shareholders' equity: 42 million USD
+Net income: 12 million USD
+Shareholder distributions: 0 million USD
+Ending shareholders' equity: 54 million USD
+
+Notes
+The 24 million USD debt balance is due under a fictional revolving facility; no maturity within twelve months is assumed in this example. The 21 million USD receivable balance is presented net of the fictional expected-credit-loss allowance. No amount is represented as a market quotation or regulator filing.

@@ -1,0 +1,94 @@
+name: glsb-demo
+
+services:
+  rss-data-init:
+    image: ghcr.io/423f26/project1-app:${IMAGE_TAG:-latest}
+    user: root
+    command: ["chown", "-R", "node:node", "/data"]
+    volumes:
+      - demo_rss_data:/data
+    restart: "no"
+
+  analysis-data-init:
+    image: ghcr.io/423f26/project1-analysis-worker:${IMAGE_TAG:-latest}
+    user: root
+    command: ["chown", "-R", "1000:1000", "/analysis"]
+    volumes:
+      - demo_analysis_data:/analysis
+    restart: "no"
+
+  demo-seed:
+    image: glsb-demo-app:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      analysis-data-init:
+        condition: service_completed_successfully
+    environment:
+      ANALYSIS_DATA_DIR: /analysis
+      APP_SOURCE_DIR: /app/src
+    volumes:
+      - demo_analysis_data:/analysis
+      - ./demo:/demo:ro
+    command: ["node", "/demo/seed.js"]
+    restart: "no"
+
+  plaintext:
+    image: glsb-demo-app:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      rss-data-init:
+        condition: service_completed_successfully
+      demo-seed:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:19284:19283"
+    environment:
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:?set ALLOWED_HOSTS in .env}
+      RATE_LIMIT: ${RATE_LIMIT:-12000}
+      TLS_KEY_PATH: /certs/tls.key
+      TLS_CERT_PATH: /certs/tls.crt
+      ANALYSIS_DATA_DIR: /analysis
+    volumes:
+      - ./certs:/certs:ro
+      - demo_rss_data:/data
+      - demo_analysis_data:/analysis
+    read_only: true
+    tmpfs:
+      - /tmp:size=8m,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 32
+    cpus: 0.25
+    mem_limit: 128m
+    restart: unless-stopped
+
+  analysis-worker:
+    image: ghcr.io/423f26/project1-analysis-worker:${IMAGE_TAG:-latest}
+    depends_on:
+      demo-seed:
+        condition: service_completed_successfully
+    volumes:
+      - demo_analysis_data:/analysis
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    cpus: 4
+    mem_limit: 8192m
+    restart: unless-stopped
+
+volumes:
+  demo_rss_data:
+    name: glsb_demo_rss_data
+  demo_analysis_data:
+    name: glsb_demo_analysis_data

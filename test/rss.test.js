@@ -43,7 +43,7 @@ test('parses feed entries, persists and deduplicates across restarts, and escape
     assert.equal(store.recent({ now: '2026-09-30T14:00:00Z' }).length, 1);
     const html = renderFeed(store.recent({ now: '2026-09-30T14:00:00Z' }));
     assert.match(html, /SEC filing/);
-    assert.match(html, /data-de="Veröffentlicht">Published<\/span>: <time[^>]*>09-30-2026 <span data-de="um">at<\/span> 6:00 AM MDT<\/time> · <span data-de="Abgerufen um">Fetched at<\/span> <time[^>]*>7:00 AM MDT<\/time>/);
+    assert.match(html, /data-de="Veröffentlicht">Published<\/span>: <time[^>]*>09-30-2026 <span data-de="um">at<\/span> 6:00 AM MDT<\/time> · <span data-de="Hinzugefügt">Added<\/span> <time[^>]*>7:00 AM MDT<\/time>/);
     assert.doesNotMatch(html, /<script>/);
     assert.doesNotMatch(html, /A &amp; B/);
     store.close();
@@ -53,11 +53,11 @@ test('parses feed entries, persists and deduplicates across restarts, and escape
 test('one site-wide hourly refresh continues after a source fails and skips overlap', async () => {
   let tick, release;
   const gate = new Promise((resolve) => { release = resolve; });
-  const calls = [], errors = [], saved = [];
+  const calls = [], errors = [], infos = [], saved = [];
   const collector = startCollector({ save: (items) => saved.push(...items) }, {
     now: () => new Date('2026-09-30T13:00:00.000Z'),
     schedule: (callback, delay) => { tick = callback; assert.equal(delay, HOUR); return 0; },
-    logger: { error: (message) => errors.push(message) },
+    logger: { info: (message) => infos.push(message), error: (message) => errors.push(message) },
     fetcher: async (url, options) => {
       calls.push(url);
       if (calls.length === 1) await gate;
@@ -74,6 +74,8 @@ test('one site-wide hourly refresh continues after a source fails and skips over
   assert.equal(calls.length, 8);
   assert.equal(saved.length, 7);
   assert.equal(errors.length, 1);
+  assert.equal(infos.length, 7);
+  assert.match(infos[0], /^RSS refreshed https:\/\//);
   await tick();
   assert.equal(calls.length, 16);
   collector.stop();
@@ -133,4 +135,58 @@ test('migrates legacy feed rows without inventing first-discovery times', () => 
     }
     finally { store.close(); }
   } finally { rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('migrates feed identity to preserve old links when a publisher reuses an item ID', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'rss-reused-id-'));
+  try {
+    const file = join(directory, 'rss.sqlite');
+    const database = new DatabaseSync(file);
+    database.exec(`CREATE TABLE feed_items (source_url TEXT NOT NULL,publisher TEXT NOT NULL,item_id TEXT NOT NULL,title TEXT NOT NULL,link TEXT NOT NULL,published_at TEXT,excerpt TEXT NOT NULL,fetched_at TEXT NOT NULL,company_name TEXT NOT NULL DEFAULT '',form_type TEXT NOT NULL DEFAULT '',first_fetched_at TEXT,PRIMARY KEY(source_url,item_id))`);
+    database.prepare('INSERT INTO feed_items VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(
+      'feed', 'SEC', 'reused', 'Old filing', 'https://www.sec.gov/old',
+      '2026-09-30T12:00:00Z', '', '2026-09-30T12:00:00Z', 'Example', '10-K',
+      '2026-09-30T12:00:00.000Z',
+    );
+    database.close();
+
+    const store = openStore(file);
+    try {
+      const current = {
+        sourceUrl: 'feed',
+        publisher: 'SEC',
+        itemId: 'reused',
+        title: 'New filing',
+        link: 'https://www.sec.gov/new',
+        publishedAt: '2026-10-01T11:00:00.000Z',
+        excerpt: '',
+        fetchedAt: '2026-10-01T11:59:00.000Z',
+        companyName: 'Example',
+        formType: '10-K',
+      };
+      store.save([current]);
+      store.save([{ ...current, title: 'Corrected new filing', fetchedAt: '2026-10-01T11:59:30.000Z' }]);
+      const rows = store.recent({ now: '2026-10-01T12:00:00.000Z' });
+      assert.deepEqual(new Set(rows.map(({ link }) => link)), new Set([
+        'https://www.sec.gov/old',
+        'https://www.sec.gov/new',
+      ]));
+      assert.equal(rows.find(({ link }) => link.endsWith('/old')).first_fetched_at, '2026-09-30T12:00:00.000Z');
+      assert.equal(rows.find(({ link }) => link.endsWith('/new')).first_fetched_at, '2026-10-01T11:59:00.000Z');
+      assert.equal(rows.find(({ link }) => link.endsWith('/new')).title, 'Corrected new filing');
+      const db = new DatabaseSync(file, { readOnly: true });
+      try {
+        const key = db.prepare('PRAGMA table_info(feed_items)').all().filter(({ pk }) => pk).sort((a, b) => a.pk - b.pk).map(({ name }) => name);
+        assert.deepEqual(key, ['source_url', 'item_id', 'link']);
+        const plan = db.prepare('EXPLAIN QUERY PLAN SELECT COUNT(*), MIN(first_fetched_at) FROM feed_items WHERE link=?').all('https://www.sec.gov/new');
+        assert.match(plan.map(({ detail }) => detail).join(' '), /USING INDEX feed_items_link/);
+      } finally {
+        db.close();
+      }
+    } finally {
+      store.close();
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });

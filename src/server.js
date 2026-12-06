@@ -106,7 +106,7 @@ function renderFeed(items) {
       ? `<span data-de="${escapeHtml(translatedLabel)}">${escapeHtml(label)}</span>`
       : escapeHtml(label);
     const link = `<a href="${escapeHtml(item.link)}" target="_blank" rel="noopener noreferrer">${labelHtml}<span class="visually-hidden"> (opens in a new tab)</span></a>`;
-    return `<div class="filing-entry" data-link="${escapeHtml(item.link)}"><p class="filing-title">${link}</p><p class="filing-meta"><span><span data-de="Veröffentlicht">Published</span>: ${published} · <span data-de="Abgerufen um">Fetched at</span> <time datetime="${escapeHtml(item.first_fetched_at ?? '')}">${escapeHtml(fetchedAt)}</time></span></p></div>`;
+    return `<div class="filing-entry" data-link="${escapeHtml(item.link)}"><p class="filing-title">${link}</p><p class="filing-meta"><span><span data-de="Veröffentlicht">Published</span>: ${published} · <span data-de="Hinzugefügt">Added</span> <time datetime="${escapeHtml(item.first_fetched_at ?? '')}">${escapeHtml(fetchedAt)}</time></span></p></div>`;
   };
   return groups.map((group) => {
     if (group.item) {
@@ -133,7 +133,7 @@ function createServer(options) {
   let uploadingBytes = 0;
   const server = https.createServer({ ...options.tls, maxHeaderSize: 8 * 1024, insecureHTTPParser: false }, async (request, response) => {
     request.once('close', () => clearTimeout(response.requestDeadline));
-    const now = Date.now();
+    const now = options.now?.().getTime() ?? Date.now();
     const client = request.socket.remoteAddress ?? 'unknown';
     const state = attempts.get(client);
     const recent = !state || now - state.startedAt >= 60_000
@@ -335,7 +335,7 @@ function createServer(options) {
 if (require.main === module) {
   const port = Number(process.env.PORT ?? 8443);
   const allowedHosts = hosts(process.env.ALLOWED_HOSTS);
-  const rateLimit = Number(process.env.RATE_LIMIT ?? 600);
+  const rateLimit = Number(process.env.RATE_LIMIT ?? 12000);
   if (!Number.isInteger(port) || port < 1 || port > 65535 || !Number.isInteger(rateLimit) || rateLimit < 1) throw new Error('PORT and RATE_LIMIT must be positive integers');
   const key = process.env.TLS_KEY_PATH, cert = process.env.TLS_CERT_PATH;
   if (!key || !cert) throw new Error('TLS_KEY_PATH and TLS_CERT_PATH are required');

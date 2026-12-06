@@ -1,0 +1,56 @@
+GLSB Productions, Inc. — Fiktiver Jahresabschluss für das Geschäftsjahr zum 31. Dezember 2025
+
+Fiktive Quelldatei. GLSB Productions, Inc. und sämtliche Beträge in diesem Dokument sind für eine Softwaredemonstration erfunden und beschreiben keinen realen Emittenten.
+
+Rechnungslegungsgrundlage
+Alle Beträge lauten auf Millionen Euro. Das Geschäftsjahr endete am 31. Dezember 2025. Umsatzerlöse werden bei Lieferung und Abnahme der Produktionsleistungen erfasst. Die Beispiele sind ungeprüft und fiktiv.
+
+Gewinn- und Verlustrechnung
+Umsatzerlöse: 96 Mio. EUR
+Materialaufwand: 57 Mio. EUR
+Rohergebnis: 39 Mio. EUR
+Personalaufwand: 17 Mio. EUR
+Sonstige betriebliche Aufwendungen: 9 Mio. EUR
+Summe der betrieblichen Aufwendungen: 26 Mio. EUR
+Betriebsergebnis: 13 Mio. EUR
+Zinsaufwand: 1 Mio. EUR
+Ergebnis vor Steuern: 12 Mio. EUR
+Steueraufwand: 3 Mio. EUR
+Jahresüberschuss: 9 Mio. EUR
+
+Bilanz zum 31. Dezember 2025
+Zahlungsmittel: 15 Mio. EUR
+Forderungen aus Lieferungen und Leistungen: 17 Mio. EUR
+Vorräte: 6 Mio. EUR
+Sachanlagen, netto: 31 Mio. EUR
+Bilanzsumme: 69 Mio. EUR
+Verbindlichkeiten aus Lieferungen und Leistungen: 9 Mio. EUR
+Darlehen: 19 Mio. EUR
+Summe der Verbindlichkeiten: 28 Mio. EUR
+Gezeichnetes Kapital: 10 Mio. EUR
+Gewinnrücklagen: 31 Mio. EUR
+Eigenkapital: 41 Mio. EUR
+Summe der Verbindlichkeiten und des Eigenkapitals: 69 Mio. EUR
+
+Kapitalflussrechnung
+Zahlungsmittel zu Periodenbeginn: 10 Mio. EUR
+Jahresüberschuss: 9 Mio. EUR
+Abschreibungen: 4 Mio. EUR
+Zunahme der Forderungen: (2) Mio. EUR
+Zunahme der Vorräte: (1) Mio. EUR
+Zunahme der Verbindlichkeiten aus Lieferungen und Leistungen: 0 Mio. EUR
+Nettozahlungsmittel aus betrieblicher Tätigkeit: 10 Mio. EUR
+Investitionen in Sachanlagen: (4) Mio. EUR
+Tilgung von Darlehen: (1) Mio. EUR
+Ausschüttungen: 0 Mio. EUR
+Zunahme der Zahlungsmittel: 5 Mio. EUR
+Zahlungsmittel zum Periodenende: 15 Mio. EUR
+
+Eigenkapitalveränderungsrechnung
+Eigenkapital zu Periodenbeginn: 32 Mio. EUR
+Jahresüberschuss: 9 Mio. EUR
+Ausschüttungen: 0 Mio. EUR
+Eigenkapital zum Periodenende: 41 Mio. EUR
+
+Erläuterungen
+Das Darlehen von 19 Mio. EUR stammt aus einer fiktiven revolvierenden Kreditlinie; in diesem Beispiel wird keine Fälligkeit innerhalb von zwölf Monaten angenommen. Die Forderungen von 17 Mio. EUR sind abzüglich einer fiktiven Wertberichtigung ausgewiesen. Es handelt sich weder um eine Registerveröffentlichung noch um eine regulatorische Einreichung.

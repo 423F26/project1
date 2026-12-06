@@ -24,6 +24,7 @@ services:
       - "127.0.0.1:19283:19283"
     environment:
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:?set ALLOWED_HOSTS in .env}
+      RATE_LIMIT: ${RATE_LIMIT:-12000}
       TLS_KEY_PATH: /certs/tls.key
       TLS_CERT_PATH: /certs/tls.crt
       ANALYSIS_DATA_DIR: /analysis

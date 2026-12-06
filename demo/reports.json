@@ -1,0 +1,1870 @@
+[
+  {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "market": "US",
+    "createdAt": "2026-12-06T19:30:47Z",
+    "payload": {
+      "version": 1,
+      "reviewMethod": "manual",
+      "reviewScope": "All eight sections in the supplied fictional source were reviewed. No external verification was performed.",
+      "filings": [
+        {
+          "id": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+          "formType": "ANNUAL",
+          "title": "Fictional annual financial statements — year ended December 31, 2024",
+          "period": "Year ended 2024-12-31",
+          "role": "primary",
+          "status": "retrieved"
+        }
+      ],
+      "coverage": { "reviewed": 8, "total": 8, "rejected": 0, "complete": true },
+      "score": 100,
+      "scoreGate": "preliminary",
+      "summary": [
+        {
+          "text": {
+            "en": "The fictional, unaudited statements report revenue of 100 million USD and net income of 8 million USD for 2024. Revenue recognition is tied to production services delivered and accepted; no segment or customer breakdown is supplied.",
+            "de": "Der fiktive, ungeprüfte Abschluss weist für 2024 Umsatzerlöse von 100 Mio. USD und einen Jahresüberschuss von 8 Mio. USD aus. Die Umsatzrealisierung knüpft an erbrachte und abgenommene Produktionsleistungen an; eine Aufteilung nach Segmenten oder Kunden enthält der Text nicht."
+          },
+          "evidence": [
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-2",
+              "quote": "Revenue is recognized when production services are delivered and accepted.",
+              "reference": "Reporting basis",
+              "period": "2024"
+            },
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-3",
+              "quote": "Revenue: 100 million USD",
+              "reference": "Statement of operations",
+              "period": "2024"
+            },
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-1",
+              "quote": "Fictional source document. GLSB Productions, Inc. and every amount in this document are invented for software demonstration and do not describe a real issuer.",
+              "reference": "Source notice",
+              "period": "2024"
+            },
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-3",
+              "quote": "Net income: 8 million USD",
+              "reference": "Statement of operations",
+              "period": "2024"
+            }
+          ]
+        },
+        {
+          "text": {
+            "en": "At December 31, assets of 78 million USD equal liabilities of 36 million USD plus shareholders’ equity of 42 million USD. The statements provide no earlier period for comparison.",
+            "de": "Zum 31. Dezember entsprechen Vermögenswerte von 78 Mio. USD den Verbindlichkeiten von 36 Mio. USD zuzüglich des Eigenkapitals von 42 Mio. USD. Der Abschluss enthält keinen früheren Vergleichszeitraum."
+          },
+          "evidence": [
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-4",
+              "quote": "Total assets: 78 million USD",
+              "reference": "Balance sheet",
+              "period": "2024-12-31"
+            },
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-4",
+              "quote": "Total liabilities: 36 million USD",
+              "reference": "Balance sheet",
+              "period": "2024-12-31"
+            },
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-4",
+              "quote": "Total shareholders' equity: 42 million USD",
+              "reference": "Balance sheet",
+              "period": "2024-12-31"
+            },
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-4",
+              "quote": "Total liabilities and shareholders' equity: 78 million USD",
+              "reference": "Balance sheet",
+              "period": "2024-12-31"
+            }
+          ]
+        },
+        {
+          "text": {
+            "en": "Operating cash flow was 10 million USD; purchases of property and equipment were 6 million USD. After those purchases, cash flow was 4 million USD before debt repayment and shareholder distributions, and ending cash was 12 million USD.",
+            "de": "Der operative Cashflow betrug 10 Mio. USD; für Sachanlagen wurden 6 Mio. USD ausgegeben. Nach diesen Investitionen verblieben vor Darlehenstilgung und Ausschüttungen 4 Mio. USD Cashflow; der Endbestand an Zahlungsmitteln lag bei 12 Mio. USD."
+          },
+          "evidence": [
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-5",
+              "quote": "Net cash provided by operating activities: 10 million USD",
+              "reference": "Statement of cash flows",
+              "period": "2024"
+            },
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-5",
+              "quote": "Purchases of property and equipment: (6) million USD",
+              "reference": "Statement of cash flows",
+              "period": "2024"
+            },
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-5",
+              "quote": "Ending cash: 12 million USD",
+              "reference": "Statement of cash flows",
+              "period": "2024"
+            },
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-5",
+              "quote": "Repayment of debt: (1) million USD",
+              "reference": "Statement of cash flows",
+              "period": "2024"
+            },
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-5",
+              "quote": "Shareholder distributions: (2) million USD",
+              "reference": "Statement of cash flows",
+              "period": "2024"
+            }
+          ]
+        }
+      ],
+      "changes": [],
+      "findings": [],
+      "risks": [
+        {
+          "category": "liquidity",
+          "text": {
+            "en": "Cash was 12 million USD, accounts payable 11 million USD, and debt 25 million USD. The note assumes no revolving-facility maturity within twelve months; a full short-term liquidity measure is unavailable.",
+            "de": "Die Zahlungsmittel beliefen sich auf 12 Mio. USD, die Verbindlichkeiten aus Lieferungen und Leistungen auf 11 Mio. USD und die Darlehen auf 25 Mio. USD. Die Erläuterung unterstellt keine Fälligkeit der revolvierenden Kreditlinie innerhalb von zwölf Monaten; eine vollständige kurzfristige Liquiditätskennzahl ist nicht verfügbar."
+          },
+          "value": {
+            "en": "Cash 12; accounts payable 11; debt 25",
+            "de": "Zahlungsmittel 12; Verbindlichkeiten 11; Darlehen 25"
+          },
+          "unit": { "en": "million USD", "de": "Mio. USD" },
+          "period": "2024-12-31",
+          "definition": {
+            "en": "Reported balances; not a current ratio. The source gives no schedule of payable maturities or facility covenants.",
+            "de": "Ausgewiesene Bestände; keine Liquiditätskennzahl. Der Text enthält weder Fälligkeiten der Verbindlichkeiten noch Kreditlinien-Covenants."
+          },
+          "evidence": [
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-4",
+              "quote": "Cash and cash equivalents: 12 million USD",
+              "reference": "Balance sheet",
+              "period": "2024-12-31"
+            },
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-4",
+              "quote": "Accounts payable: 11 million USD",
+              "reference": "Balance sheet",
+              "period": "2024-12-31"
+            },
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-4",
+              "quote": "Debt: 25 million USD",
+              "reference": "Balance sheet",
+              "period": "2024-12-31"
+            },
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-7",
+              "quote": "no maturity within twelve months is assumed in this example.",
+              "reference": "Notes",
+              "period": "2024-12-31"
+            }
+          ]
+        },
+        {
+          "category": "leverage",
+          "text": {
+            "en": "Debt was 0.60 times shareholders’ equity (25 / 42, calculated). This simple ratio does not describe covenants, interest-rate terms, or borrowing availability.",
+            "de": "Die Darlehen entsprachen dem 0,60-Fachen des Eigenkapitals (25 / 42, berechnet). Diese einfache Kennzahl beschreibt weder Covenants noch Zinssatzbedingungen oder verfügbare Kreditlinien."
+          },
+          "value": { "en": "0.60x (25 / 42, calculated)", "de": "0,60x (25 / 42, berechnet)" },
+          "unit": { "en": "debt / shareholders' equity", "de": "Darlehen / Eigenkapital" },
+          "period": "2024-12-31",
+          "definition": {
+            "en": "Debt divided by total shareholders' equity, using the reported balance-sheet amounts.",
+            "de": "Darlehen geteilt durch das ausgewiesene Eigenkapital."
+          },
+          "evidence": [
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-4",
+              "quote": "Debt: 25 million USD",
+              "reference": "Balance sheet",
+              "period": "2024-12-31"
+            },
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-4",
+              "quote": "Total shareholders' equity: 42 million USD",
+              "reference": "Balance sheet",
+              "period": "2024-12-31"
+            }
+          ]
+        },
+        {
+          "category": "cash_flow",
+          "text": {
+            "en": "Operating cash flow after property purchases was 4 million USD (10 - 6, calculated), before debt repayment and distributions.",
+            "de": "Nach Investitionen in Sachanlagen betrug der operative Cashflow 4 Mio. USD (10 - 6, berechnet), vor Darlehenstilgung und Ausschüttungen."
+          },
+          "value": { "en": "4 million USD (10 - 6, calculated)", "de": "4 Mio. USD (10 - 6, berechnet)" },
+          "unit": {
+            "en": "operating cash flow after property purchases",
+            "de": "operativer Cashflow nach Investitionen in Sachanlagen"
+          },
+          "period": "2024",
+          "definition": {
+            "en": "Net cash provided by operating activities less purchases of property and equipment; not a company-defined measure.",
+            "de": "Nettozahlungsmittel aus betrieblicher Tätigkeit abzüglich Investitionen in Sachanlagen; keine vom Unternehmen definierte Kennzahl."
+          },
+          "evidence": [
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-5",
+              "quote": "Net cash provided by operating activities: 10 million USD",
+              "reference": "Statement of cash flows",
+              "period": "2024"
+            },
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-5",
+              "quote": "Purchases of property and equipment: (6) million USD",
+              "reference": "Statement of cash flows",
+              "period": "2024"
+            }
+          ]
+        }
+      ],
+      "limits": {
+        "en": "Manual review covered every section in the supplied fictional, unaudited document. Figures were checked for internal arithmetic, not verified externally. No market-price or currency exposure is disclosed. The preliminary score is limited to this document; no bias finding does not establish neutrality. Not investment advice.",
+        "de": "Die manuelle Prüfung umfasste alle Abschnitte des bereitgestellten fiktiven, ungeprüften Dokuments. Die Zahlen wurden intern rechnerisch, nicht extern verifiziert. Marktpreis- oder Währungsrisiken werden nicht offengelegt. Der vorläufige Score gilt nur für dieses Dokument; kein Bias-Befund belegt keine Neutralität. Keine Anlageberatung."
+      }
+    }
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "market": "US",
+    "createdAt": "2026-12-06T19:30:47Z",
+    "payload": {
+      "version": 1,
+      "reviewMethod": "manual",
+      "reviewScope": "All eight sections in both supplied fictional sources were reviewed. No external verification was performed.",
+      "filings": [
+        {
+          "id": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+          "formType": "ANNUAL",
+          "title": "Fictional annual financial statements — year ended December 31, 2025",
+          "period": "Year ended 2025-12-31",
+          "role": "primary",
+          "status": "retrieved"
+        },
+        {
+          "id": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+          "formType": "ANNUAL",
+          "title": "Fictional annual financial statements — year ended December 31, 2024",
+          "period": "Year ended 2024-12-31",
+          "role": "prior",
+          "status": "retrieved"
+        }
+      ],
+      "coverage": { "reviewed": 16, "total": 16, "rejected": 0, "complete": true },
+      "score": 100,
+      "scoreGate": "preliminary",
+      "summary": [
+        {
+          "text": {
+            "en": "For 2025, revenue was 120 million USD and net income 12 million USD. Revenue recognition and unaudited status are stated consistently with the 2024 document.",
+            "de": "Für 2025 betrugen die Umsatzerlöse 120 Mio. USD und der Jahresüberschuss 12 Mio. USD. Umsatzrealisierung und ungeprüfter Status werden wie im Dokument für 2024 angegeben."
+          },
+          "evidence": [
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-2",
+              "quote": "Revenue is recognized when production services are delivered and accepted.",
+              "reference": "Reporting basis",
+              "period": "2025"
+            },
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-3",
+              "quote": "Revenue: 120 million USD",
+              "reference": "Statement of operations",
+              "period": "2025"
+            },
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-3",
+              "quote": "Net income: 12 million USD",
+              "reference": "Statement of operations",
+              "period": "2025"
+            },
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-2",
+              "quote": "Figures are unaudited fictional examples.",
+              "reference": "Reporting basis",
+              "period": "2025"
+            },
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-2",
+              "quote": "Revenue is recognized when production services are delivered and accepted.",
+              "reference": "Reporting basis",
+              "period": "2024"
+            },
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-2",
+              "quote": "Figures are unaudited fictional examples.",
+              "reference": "Reporting basis",
+              "period": "2024"
+            }
+          ]
+        },
+        {
+          "text": {
+            "en": "At December 31, 2025, total assets were 90 million USD, cash 18 million USD, debt 24 million USD, and shareholders’ equity 54 million USD. Assets equal reported liabilities plus equity.",
+            "de": "Zum 31. Dezember 2025 beliefen sich die Vermögenswerte auf 90 Mio. USD, die Zahlungsmittel auf 18 Mio. USD, die Darlehen auf 24 Mio. USD und das Eigenkapital auf 54 Mio. USD. Die Vermögenswerte entsprechen den ausgewiesenen Verbindlichkeiten zuzüglich Eigenkapital."
+          },
+          "evidence": [
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-4",
+              "quote": "Total assets: 90 million USD",
+              "reference": "Balance sheet",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-4",
+              "quote": "Cash and cash equivalents: 18 million USD",
+              "reference": "Balance sheet",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-4",
+              "quote": "Debt: 24 million USD",
+              "reference": "Balance sheet",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-4",
+              "quote": "Total shareholders' equity: 54 million USD",
+              "reference": "Balance sheet",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-4",
+              "quote": "Total liabilities and shareholders' equity: 90 million USD",
+              "reference": "Balance sheet",
+              "period": "2025-12-31"
+            }
+          ]
+        }
+      ],
+      "changes": [
+        {
+          "text": {
+            "en": "Revenue rose from 100 to 120 million USD (+20%). Gross profit rose from 38 to 47 million USD; gross margin increased from 38.0% to 39.2% (calculated). The statements give no cause or segment detail for the change.",
+            "de": "Die Umsatzerlöse stiegen von 100 auf 120 Mio. USD (+20 %). Das Rohergebnis stieg von 38 auf 47 Mio. USD; die Bruttomarge erhöhte sich von 38,0 % auf 39,2 % (berechnet). Die Abschlüsse nennen weder Ursache noch Segmentdetails für die Veränderung."
+          },
+          "evidence": [
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-3",
+              "quote": "Revenue: 100 million USD",
+              "reference": "2024 statement of operations",
+              "period": "2024"
+            },
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-3",
+              "quote": "Revenue: 120 million USD",
+              "reference": "2025 statement of operations",
+              "period": "2025"
+            },
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-3",
+              "quote": "Gross profit: 38 million USD",
+              "reference": "2024 statement of operations",
+              "period": "2024"
+            },
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-3",
+              "quote": "Gross profit: 47 million USD",
+              "reference": "2025 statement of operations",
+              "period": "2025"
+            }
+          ]
+        },
+        {
+          "text": {
+            "en": "Operating income increased from 13 to 18 million USD and net income from 8 to 12 million USD. These are reported changes; the documents do not explain their causes.",
+            "de": "Das Betriebsergebnis stieg von 13 auf 18 Mio. USD und der Jahresüberschuss von 8 auf 12 Mio. USD. Dies sind ausgewiesene Veränderungen; die Dokumente erläutern deren Ursachen nicht."
+          },
+          "evidence": [
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-3",
+              "quote": "Operating income: 13 million USD",
+              "reference": "2024 statement of operations",
+              "period": "2024"
+            },
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-3",
+              "quote": "Operating income: 18 million USD",
+              "reference": "2025 statement of operations",
+              "period": "2025"
+            },
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-3",
+              "quote": "Net income: 8 million USD",
+              "reference": "2024 statement of operations",
+              "period": "2024"
+            },
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-3",
+              "quote": "Net income: 12 million USD",
+              "reference": "2025 statement of operations",
+              "period": "2025"
+            }
+          ]
+        },
+        {
+          "text": {
+            "en": "Year-end cash increased from 12 to 18 million USD while debt declined from 25 to 24 million USD. Operating cash flow after property purchases increased from 4 to 7 million USD (calculated); no cause is established.",
+            "de": "Der Zahlungsmittelbestand zum Jahresende stieg von 12 auf 18 Mio. USD, während die Darlehen von 25 auf 24 Mio. USD zurückgingen. Der operative Cashflow nach Investitionen in Sachanlagen stieg von 4 auf 7 Mio. USD (berechnet); eine Ursache ist nicht belegt."
+          },
+          "evidence": [
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-4",
+              "quote": "Cash and cash equivalents: 12 million USD",
+              "reference": "2024 balance sheet",
+              "period": "2024-12-31"
+            },
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-4",
+              "quote": "Cash and cash equivalents: 18 million USD",
+              "reference": "2025 balance sheet",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-4",
+              "quote": "Debt: 25 million USD",
+              "reference": "2024 balance sheet",
+              "period": "2024-12-31"
+            },
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-4",
+              "quote": "Debt: 24 million USD",
+              "reference": "2025 balance sheet",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-5",
+              "quote": "Net cash provided by operating activities: 10 million USD",
+              "reference": "2024 statement of cash flows",
+              "period": "2024"
+            },
+            {
+              "filingId": "0a4c2096bc5469c92cbc6be4b2d069b26982499e3a822c4d1ff2e2ec19ca820c",
+              "anchor": "section-5",
+              "quote": "Purchases of property and equipment: (6) million USD",
+              "reference": "2024 statement of cash flows",
+              "period": "2024"
+            },
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-5",
+              "quote": "Net cash provided by operating activities: 15 million USD",
+              "reference": "2025 statement of cash flows",
+              "period": "2025"
+            },
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-5",
+              "quote": "Purchases of property and equipment: (8) million USD",
+              "reference": "2025 statement of cash flows",
+              "period": "2025"
+            }
+          ]
+        }
+      ],
+      "findings": [],
+      "risks": [
+        {
+          "category": "liquidity",
+          "text": {
+            "en": "At year-end, cash was 18 million USD, accounts payable 12 million USD, and debt 24 million USD. The note assumes no revolving-facility maturity within twelve months; a full short-term liquidity measure is unavailable.",
+            "de": "Zum Jahresende beliefen sich die Zahlungsmittel auf 18 Mio. USD, die Verbindlichkeiten aus Lieferungen und Leistungen auf 12 Mio. USD und die Darlehen auf 24 Mio. USD. Die Erläuterung unterstellt keine Fälligkeit der revolvierenden Kreditlinie innerhalb von zwölf Monaten; eine vollständige kurzfristige Liquiditätskennzahl ist nicht verfügbar."
+          },
+          "value": {
+            "en": "Cash 18; accounts payable 12; debt 24",
+            "de": "Zahlungsmittel 18; Verbindlichkeiten 12; Darlehen 24"
+          },
+          "unit": { "en": "million USD", "de": "Mio. USD" },
+          "period": "2025-12-31",
+          "definition": {
+            "en": "Reported balances; not a current ratio. The source gives no schedule of payable maturities or facility covenants.",
+            "de": "Ausgewiesene Bestände; keine Liquiditätskennzahl. Der Text enthält weder Fälligkeiten der Verbindlichkeiten noch Kreditlinien-Covenants."
+          },
+          "evidence": [
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-4",
+              "quote": "Cash and cash equivalents: 18 million USD",
+              "reference": "Balance sheet",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-4",
+              "quote": "Accounts payable: 12 million USD",
+              "reference": "Balance sheet",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-4",
+              "quote": "Debt: 24 million USD",
+              "reference": "Balance sheet",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-7",
+              "quote": "no maturity within twelve months is assumed in this example.",
+              "reference": "Notes",
+              "period": "2025-12-31"
+            }
+          ]
+        },
+        {
+          "category": "leverage",
+          "text": {
+            "en": "Debt was 0.44 times shareholders’ equity (24 / 54, calculated). This simple ratio does not describe covenants, interest-rate terms, or borrowing availability.",
+            "de": "Die Darlehen entsprachen dem 0,44-Fachen des Eigenkapitals (24 / 54, berechnet). Diese einfache Kennzahl beschreibt weder Covenants noch Zinssatzbedingungen oder verfügbare Kreditlinien."
+          },
+          "value": { "en": "0.44x (24 / 54, calculated)", "de": "0,44x (24 / 54, berechnet)" },
+          "unit": { "en": "debt / shareholders' equity", "de": "Darlehen / Eigenkapital" },
+          "period": "2025-12-31",
+          "definition": {
+            "en": "Debt divided by total shareholders' equity, using the reported balance-sheet amounts.",
+            "de": "Darlehen geteilt durch das ausgewiesene Eigenkapital."
+          },
+          "evidence": [
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-4",
+              "quote": "Debt: 24 million USD",
+              "reference": "Balance sheet",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-4",
+              "quote": "Total shareholders' equity: 54 million USD",
+              "reference": "Balance sheet",
+              "period": "2025-12-31"
+            }
+          ]
+        },
+        {
+          "category": "cash_flow",
+          "text": {
+            "en": "Operating cash flow after property purchases was 7 million USD (15 - 8, calculated), before debt repayment.",
+            "de": "Nach Investitionen in Sachanlagen betrug der operative Cashflow 7 Mio. USD (15 - 8, berechnet), vor Darlehenstilgung."
+          },
+          "value": { "en": "7 million USD (15 - 8, calculated)", "de": "7 Mio. USD (15 - 8, berechnet)" },
+          "unit": {
+            "en": "operating cash flow after property purchases",
+            "de": "operativer Cashflow nach Investitionen in Sachanlagen"
+          },
+          "period": "2025",
+          "definition": {
+            "en": "Net cash provided by operating activities less purchases of property and equipment; not a company-defined measure.",
+            "de": "Nettozahlungsmittel aus betrieblicher Tätigkeit abzüglich Investitionen in Sachanlagen; keine vom Unternehmen definierte Kennzahl."
+          },
+          "evidence": [
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-5",
+              "quote": "Net cash provided by operating activities: 15 million USD",
+              "reference": "Statement of cash flows",
+              "period": "2025"
+            },
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-5",
+              "quote": "Purchases of property and equipment: (8) million USD",
+              "reference": "Statement of cash flows",
+              "period": "2025"
+            }
+          ]
+        }
+      ],
+      "limits": {
+        "en": "Manual review covered every section in both supplied fictional, unaudited documents. Figures and like-for-like annual calculations were checked internally, not verified externally. The preliminary score applies only to these documents; no bias finding does not establish neutrality. No market-price or currency exposure is disclosed. Not investment advice.",
+        "de": "Die manuelle Prüfung umfasste alle Abschnitte beider bereitgestellter fiktiver, ungeprüfter Dokumente. Zahlen und Jahresvergleiche wurden intern, nicht extern verifiziert. Der vorläufige Score gilt nur für diese Dokumente; kein Bias-Befund belegt keine Neutralität. Marktpreis- oder Währungsrisiken werden nicht offengelegt. Keine Anlageberatung."
+      }
+    }
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000003",
+    "market": "US",
+    "createdAt": "2026-12-06T19:30:47Z",
+    "payload": {
+      "version": 1,
+      "reviewMethod": "manual",
+      "reviewScope": "All eight sections in the interim source and all eight sections in its annual balance-sheet context were reviewed. Six-month flows were not compared with full-year flows.",
+      "filings": [
+        {
+          "id": "1d47baf77e6e61b9ca678ea879a98f39e281e64729aec031786c4875469b6dc0",
+          "formType": "INTERIM",
+          "title": "Fictional interim financial statements — six months ended June 30, 2026",
+          "period": "Six months ended 2026-06-30",
+          "role": "primary",
+          "status": "retrieved"
+        },
+        {
+          "id": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+          "formType": "ANNUAL",
+          "title": "Fictional annual financial statements — year ended December 31, 2025",
+          "period": "Year ended 2025-12-31",
+          "role": "context",
+          "status": "retrieved"
+        }
+      ],
+      "coverage": { "reviewed": 16, "total": 16, "rejected": 0, "complete": true },
+      "score": 100,
+      "scoreGate": "preliminary",
+      "summary": [
+        {
+          "text": {
+            "en": "For the six months ended June 30, 2026, revenue was 72 million USD and net income 6 million USD. The source provides no first-half 2025 statement; these six-month flows are not compared with full-year 2025.",
+            "de": "Für die sechs Monate bis zum 30. Juni 2026 betrugen die Umsatzerlöse 72 Mio. USD und der Jahresüberschuss 6 Mio. USD. Der Text enthält keinen Abschluss für das erste Halbjahr 2025; diese Halbjahreswerte werden nicht mit dem Gesamtjahr 2025 verglichen."
+          },
+          "evidence": [
+            {
+              "filingId": "1d47baf77e6e61b9ca678ea879a98f39e281e64729aec031786c4875469b6dc0",
+              "anchor": "section-0",
+              "quote": "Interim financial statements for the six months ended June 30, 2026",
+              "reference": "Document title",
+              "period": "2026-01-01 bis 2026-06-30"
+            },
+            {
+              "filingId": "1d47baf77e6e61b9ca678ea879a98f39e281e64729aec031786c4875469b6dc0",
+              "anchor": "section-3",
+              "quote": "Revenue: 72 million USD",
+              "reference": "Statement of operations",
+              "period": "Six months ended 2026-06-30"
+            },
+            {
+              "filingId": "1d47baf77e6e61b9ca678ea879a98f39e281e64729aec031786c4875469b6dc0",
+              "anchor": "section-3",
+              "quote": "Net income: 6 million USD",
+              "reference": "Statement of operations",
+              "period": "Six months ended 2026-06-30"
+            }
+          ]
+        },
+        {
+          "text": {
+            "en": "At June 30, 2026, cash was 21 million USD, debt 24 million USD, total assets 97 million USD, and shareholders’ equity 60 million USD. Operating cash flow after property purchases was 3 million USD (calculated).",
+            "de": "Zum 30. Juni 2026 betrugen die Zahlungsmittel 21 Mio. USD, die Darlehen 24 Mio. USD, die Vermögenswerte 97 Mio. USD und das Eigenkapital 60 Mio. USD. Der operative Cashflow nach Investitionen in Sachanlagen betrug 3 Mio. USD (berechnet)."
+          },
+          "evidence": [
+            {
+              "filingId": "1d47baf77e6e61b9ca678ea879a98f39e281e64729aec031786c4875469b6dc0",
+              "anchor": "section-4",
+              "quote": "Cash and cash equivalents: 21 million USD",
+              "reference": "Balance sheet",
+              "period": "2026-06-30"
+            },
+            {
+              "filingId": "1d47baf77e6e61b9ca678ea879a98f39e281e64729aec031786c4875469b6dc0",
+              "anchor": "section-4",
+              "quote": "Debt: 24 million USD",
+              "reference": "Balance sheet",
+              "period": "2026-06-30"
+            },
+            {
+              "filingId": "1d47baf77e6e61b9ca678ea879a98f39e281e64729aec031786c4875469b6dc0",
+              "anchor": "section-4",
+              "quote": "Total assets: 97 million USD",
+              "reference": "Balance sheet",
+              "period": "2026-06-30"
+            },
+            {
+              "filingId": "1d47baf77e6e61b9ca678ea879a98f39e281e64729aec031786c4875469b6dc0",
+              "anchor": "section-4",
+              "quote": "Total shareholders' equity: 60 million USD",
+              "reference": "Balance sheet",
+              "period": "2026-06-30"
+            },
+            {
+              "filingId": "1d47baf77e6e61b9ca678ea879a98f39e281e64729aec031786c4875469b6dc0",
+              "anchor": "section-5",
+              "quote": "Net cash provided by operating activities: 7 million USD",
+              "reference": "Statement of cash flows",
+              "period": "Six months ended 2026-06-30"
+            },
+            {
+              "filingId": "1d47baf77e6e61b9ca678ea879a98f39e281e64729aec031786c4875469b6dc0",
+              "anchor": "section-5",
+              "quote": "Purchases of property and equipment: (4) million USD",
+              "reference": "Statement of cash flows",
+              "period": "Six months ended 2026-06-30"
+            }
+          ]
+        }
+      ],
+      "changes": [
+        {
+          "text": {
+            "en": "Comparing balance-sheet dates only, cash increased from 18 million USD at December 31, 2025 to 21 million USD at June 30, 2026; debt remained 24 million USD, while total assets rose from 90 to 97 million USD and equity from 54 to 60 million USD. No cause is stated. Income and cash-flow periods are not comparable.",
+            "de": "Beim Vergleich ausschließlich der Bilanzstichtage stiegen die Zahlungsmittel von 18 Mio. USD am 31. Dezember 2025 auf 21 Mio. USD am 30. Juni 2026; die Darlehen blieben bei 24 Mio. USD, während die Vermögenswerte von 90 auf 97 Mio. USD und das Eigenkapital von 54 auf 60 Mio. USD stiegen. Eine Ursache wird nicht genannt. Berichtszeiträume von Gewinn- und Kapitalflussrechnung sind nicht vergleichbar."
+          },
+          "evidence": [
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-4",
+              "quote": "Cash and cash equivalents: 18 million USD",
+              "reference": "2025 balance sheet",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "1d47baf77e6e61b9ca678ea879a98f39e281e64729aec031786c4875469b6dc0",
+              "anchor": "section-4",
+              "quote": "Cash and cash equivalents: 21 million USD",
+              "reference": "2026 interim balance sheet",
+              "period": "2026-06-30"
+            },
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-4",
+              "quote": "Debt: 24 million USD",
+              "reference": "2025 balance sheet",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "1d47baf77e6e61b9ca678ea879a98f39e281e64729aec031786c4875469b6dc0",
+              "anchor": "section-4",
+              "quote": "Debt: 24 million USD",
+              "reference": "2026 interim balance sheet",
+              "period": "2026-06-30"
+            },
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-4",
+              "quote": "Total assets: 90 million USD",
+              "reference": "2025 balance sheet",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "1d47baf77e6e61b9ca678ea879a98f39e281e64729aec031786c4875469b6dc0",
+              "anchor": "section-4",
+              "quote": "Total assets: 97 million USD",
+              "reference": "2026 interim balance sheet",
+              "period": "2026-06-30"
+            },
+            {
+              "filingId": "32329475c661503e81c89ee9b51a2c97294e9ff1abd974ce36b5e65d51e6e185",
+              "anchor": "section-4",
+              "quote": "Total shareholders' equity: 54 million USD",
+              "reference": "2025 balance sheet",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "1d47baf77e6e61b9ca678ea879a98f39e281e64729aec031786c4875469b6dc0",
+              "anchor": "section-4",
+              "quote": "Total shareholders' equity: 60 million USD",
+              "reference": "2026 interim balance sheet",
+              "period": "2026-06-30"
+            }
+          ]
+        }
+      ],
+      "findings": [],
+      "risks": [
+        {
+          "category": "liquidity",
+          "text": {
+            "en": "At June 30, cash was 21 million USD, accounts payable 13 million USD, and debt 24 million USD. The note assumes no revolving-facility maturity within twelve months; a full short-term liquidity measure is unavailable.",
+            "de": "Zum 30. Juni betrugen die Zahlungsmittel 21 Mio. USD, die Verbindlichkeiten aus Lieferungen und Leistungen 13 Mio. USD und die Darlehen 24 Mio. USD. Die Erläuterung unterstellt keine Fälligkeit der revolvierenden Kreditlinie innerhalb von zwölf Monaten; eine vollständige kurzfristige Liquiditätskennzahl ist nicht verfügbar."
+          },
+          "value": {
+            "en": "Cash 21; accounts payable 13; debt 24",
+            "de": "Zahlungsmittel 21; Verbindlichkeiten 13; Darlehen 24"
+          },
+          "unit": { "en": "million USD", "de": "Mio. USD" },
+          "period": "2026-06-30",
+          "definition": {
+            "en": "Reported balances; not a current ratio. The source gives no schedule of payable maturities or facility covenants.",
+            "de": "Ausgewiesene Bestände; keine Liquiditätskennzahl. Der Text enthält weder Fälligkeiten der Verbindlichkeiten noch Kreditlinien-Covenants."
+          },
+          "evidence": [
+            {
+              "filingId": "1d47baf77e6e61b9ca678ea879a98f39e281e64729aec031786c4875469b6dc0",
+              "anchor": "section-4",
+              "quote": "Cash and cash equivalents: 21 million USD",
+              "reference": "Balance sheet",
+              "period": "2026-06-30"
+            },
+            {
+              "filingId": "1d47baf77e6e61b9ca678ea879a98f39e281e64729aec031786c4875469b6dc0",
+              "anchor": "section-4",
+              "quote": "Accounts payable: 13 million USD",
+              "reference": "Balance sheet",
+              "period": "2026-06-30"
+            },
+            {
+              "filingId": "1d47baf77e6e61b9ca678ea879a98f39e281e64729aec031786c4875469b6dc0",
+              "anchor": "section-4",
+              "quote": "Debt: 24 million USD",
+              "reference": "Balance sheet",
+              "period": "2026-06-30"
+            },
+            {
+              "filingId": "1d47baf77e6e61b9ca678ea879a98f39e281e64729aec031786c4875469b6dc0",
+              "anchor": "section-7",
+              "quote": "no maturity within twelve months is assumed in this example.",
+              "reference": "Notes",
+              "period": "2026-06-30"
+            }
+          ]
+        },
+        {
+          "category": "leverage",
+          "text": {
+            "en": "Debt was 0.40 times shareholders’ equity (24 / 60, calculated). This simple ratio does not describe covenants, interest-rate terms, or borrowing availability.",
+            "de": "Die Darlehen entsprachen dem 0,40-Fachen des Eigenkapitals (24 / 60, berechnet). Diese einfache Kennzahl beschreibt weder Covenants noch Zinssatzbedingungen oder verfügbare Kreditlinien."
+          },
+          "value": { "en": "0.40x (24 / 60, calculated)", "de": "0,40x (24 / 60, berechnet)" },
+          "unit": { "en": "debt / shareholders' equity", "de": "Darlehen / Eigenkapital" },
+          "period": "2026-06-30",
+          "definition": {
+            "en": "Debt divided by total shareholders' equity, using the reported balance-sheet amounts.",
+            "de": "Darlehen geteilt durch das ausgewiesene Eigenkapital."
+          },
+          "evidence": [
+            {
+              "filingId": "1d47baf77e6e61b9ca678ea879a98f39e281e64729aec031786c4875469b6dc0",
+              "anchor": "section-4",
+              "quote": "Debt: 24 million USD",
+              "reference": "Balance sheet",
+              "period": "2026-06-30"
+            },
+            {
+              "filingId": "1d47baf77e6e61b9ca678ea879a98f39e281e64729aec031786c4875469b6dc0",
+              "anchor": "section-4",
+              "quote": "Total shareholders' equity: 60 million USD",
+              "reference": "Balance sheet",
+              "period": "2026-06-30"
+            }
+          ]
+        },
+        {
+          "category": "cash_flow",
+          "text": {
+            "en": "Operating cash flow after property purchases was 3 million USD (7 - 4, calculated), before debt repayment and distributions.",
+            "de": "Nach Investitionen in Sachanlagen betrug der operative Cashflow 3 Mio. USD (7 - 4, berechnet), vor Darlehenstilgung und Ausschüttungen."
+          },
+          "value": { "en": "3 million USD (7 - 4, calculated)", "de": "3 Mio. USD (7 - 4, berechnet)" },
+          "unit": {
+            "en": "operating cash flow after property purchases",
+            "de": "operativer Cashflow nach Investitionen in Sachanlagen"
+          },
+          "period": "Six months ended 2026-06-30",
+          "definition": {
+            "en": "Net cash provided by operating activities less purchases of property and equipment; not a company-defined measure.",
+            "de": "Nettozahlungsmittel aus betrieblicher Tätigkeit abzüglich Investitionen in Sachanlagen; keine vom Unternehmen definierte Kennzahl."
+          },
+          "evidence": [
+            {
+              "filingId": "1d47baf77e6e61b9ca678ea879a98f39e281e64729aec031786c4875469b6dc0",
+              "anchor": "section-5",
+              "quote": "Net cash provided by operating activities: 7 million USD",
+              "reference": "Statement of cash flows",
+              "period": "Six months ended 2026-06-30"
+            },
+            {
+              "filingId": "1d47baf77e6e61b9ca678ea879a98f39e281e64729aec031786c4875469b6dc0",
+              "anchor": "section-5",
+              "quote": "Purchases of property and equipment: (4) million USD",
+              "reference": "Statement of cash flows",
+              "period": "Six months ended 2026-06-30"
+            }
+          ]
+        }
+      ],
+      "limits": {
+        "en": "Manual review covered every section in the supplied fictional interim document and its fictional annual balance-sheet context. Six-month flows were not compared with full-year flows. Figures were checked internally, not verified externally. The preliminary score applies only to the reviewed material; no bias finding does not establish neutrality. Not investment advice.",
+        "de": "Die manuelle Prüfung umfasste alle Abschnitte des fiktiven Zwischenabschlusses und seines fiktiven Jahresabschluss-Kontexts für Bilanzvergleiche. Halbjahreswerte wurden nicht mit Gesamtjahreswerten verglichen. Die Zahlen wurden intern, nicht extern verifiziert. Der vorläufige Score gilt nur für das geprüfte Material; kein Bias-Befund belegt keine Neutralität. Keine Anlageberatung."
+      }
+    }
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000004",
+    "market": "DE",
+    "createdAt": "2026-12-06T19:30:47Z",
+    "payload": {
+      "version": 1,
+      "reviewMethod": "manual",
+      "reviewScope": "All eight sections in the supplied fictional source were reviewed. No external verification was performed.",
+      "filings": [
+        {
+          "id": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+          "formType": "ANNUAL",
+          "title": "Fiktiver Jahresabschluss — Geschäftsjahr 2024",
+          "period": "Geschäftsjahr bis 2024-12-31",
+          "role": "primary",
+          "status": "retrieved"
+        }
+      ],
+      "coverage": { "reviewed": 8, "total": 8, "rejected": 0, "complete": true },
+      "score": 100,
+      "scoreGate": "preliminary",
+      "summary": [
+        {
+          "text": {
+            "en": "The fictional, unaudited statements report revenue of 80 million EUR and net income of 7 million EUR for 2024. Revenue is recognized when production services are delivered and accepted; no segment or customer breakdown is supplied.",
+            "de": "Der fiktive, ungeprüfte Abschluss weist für 2024 Umsatzerlöse von 80 Mio. EUR und einen Jahresüberschuss von 7 Mio. EUR aus. Die Umsatzerlöse werden bei Lieferung und Abnahme der Produktionsleistungen erfasst; eine Aufteilung nach Segmenten oder Kunden enthält der Text nicht."
+          },
+          "evidence": [
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-2",
+              "quote": "Umsatzerlöse werden bei Lieferung und Abnahme der Produktionsleistungen erfasst.",
+              "reference": "Rechnungslegungsgrundlage",
+              "period": "2024"
+            },
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-3",
+              "quote": "Umsatzerlöse: 80 Mio. EUR",
+              "reference": "Gewinn- und Verlustrechnung",
+              "period": "2024"
+            },
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-1",
+              "quote": "Fiktive Quelldatei. GLSB Productions, Inc. und sämtliche Beträge in diesem Dokument sind für eine Softwaredemonstration erfunden und beschreiben keinen realen Emittenten.",
+              "reference": "Quellenhinweis",
+              "period": "2024"
+            },
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-3",
+              "quote": "Jahresüberschuss: 7 Mio. EUR",
+              "reference": "Gewinn- und Verlustrechnung",
+              "period": "2024"
+            }
+          ]
+        },
+        {
+          "text": {
+            "en": "At December 31, assets of 60 million EUR equal liabilities of 28 million EUR plus equity of 32 million EUR. No earlier period is supplied for comparison.",
+            "de": "Zum 31. Dezember entsprechen Vermögenswerte von 60 Mio. EUR den Verbindlichkeiten von 28 Mio. EUR zuzüglich des Eigenkapitals von 32 Mio. EUR. Ein früherer Vergleichszeitraum ist nicht enthalten."
+          },
+          "evidence": [
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-4",
+              "quote": "Bilanzsumme: 60 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2024-12-31"
+            },
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-4",
+              "quote": "Summe der Verbindlichkeiten: 28 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2024-12-31"
+            },
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-4",
+              "quote": "Eigenkapital: 32 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2024-12-31"
+            },
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-4",
+              "quote": "Summe der Verbindlichkeiten und des Eigenkapitals: 60 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2024-12-31"
+            }
+          ]
+        },
+        {
+          "text": {
+            "en": "Operating cash flow was 9 million EUR and property purchases were 5 million EUR. After those purchases, cash flow was 4 million EUR before loan repayment and distributions; ending cash was 10 million EUR.",
+            "de": "Der Nettozahlungsmittelzufluss aus betrieblicher Tätigkeit betrug 9 Mio. EUR und die Investitionen in Sachanlagen 5 Mio. EUR. Nach diesen Investitionen verblieben vor Darlehenstilgung und Ausschüttungen 4 Mio. EUR Cashflow; der Zahlungsmittelbestand am Periodenende lag bei 10 Mio. EUR."
+          },
+          "evidence": [
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-5",
+              "quote": "Nettozahlungsmittel aus betrieblicher Tätigkeit: 9 Mio. EUR",
+              "reference": "Kapitalflussrechnung",
+              "period": "2024"
+            },
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-5",
+              "quote": "Investitionen in Sachanlagen: (5) Mio. EUR",
+              "reference": "Kapitalflussrechnung",
+              "period": "2024"
+            },
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-5",
+              "quote": "Zahlungsmittel zum Periodenende: 10 Mio. EUR",
+              "reference": "Kapitalflussrechnung",
+              "period": "2024"
+            },
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-5",
+              "quote": "Tilgung von Darlehen: (1) Mio. EUR",
+              "reference": "Kapitalflussrechnung",
+              "period": "2024"
+            },
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-5",
+              "quote": "Ausschüttungen: (2) Mio. EUR",
+              "reference": "Kapitalflussrechnung",
+              "period": "2024"
+            }
+          ]
+        }
+      ],
+      "changes": [],
+      "findings": [],
+      "risks": [
+        {
+          "category": "liquidity",
+          "text": {
+            "en": "Cash was 10 million EUR, trade payables 8 million EUR, and loans 20 million EUR. The note assumes no revolving-credit maturity within twelve months; a full short-term liquidity measure is unavailable.",
+            "de": "Die Zahlungsmittel beliefen sich auf 10 Mio. EUR, die Verbindlichkeiten aus Lieferungen und Leistungen auf 8 Mio. EUR und die Darlehen auf 20 Mio. EUR. Die Erläuterung unterstellt keine Fälligkeit der revolvierenden Kreditlinie innerhalb von zwölf Monaten; eine vollständige kurzfristige Liquiditätskennzahl ist nicht verfügbar."
+          },
+          "value": {
+            "en": "Cash 10; trade payables 8; loans 20",
+            "de": "Zahlungsmittel 10; Verbindlichkeiten 8; Darlehen 20"
+          },
+          "unit": { "en": "million EUR", "de": "Mio. EUR" },
+          "period": "2024-12-31",
+          "definition": {
+            "en": "Reported balances; not a current ratio. No payable maturity schedule or facility covenants are provided.",
+            "de": "Ausgewiesene Bestände; keine Liquiditätskennzahl. Fälligkeiten der Verbindlichkeiten und Kreditlinien-Covenants sind nicht angegeben."
+          },
+          "evidence": [
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-4",
+              "quote": "Zahlungsmittel: 10 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2024-12-31"
+            },
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-4",
+              "quote": "Verbindlichkeiten aus Lieferungen und Leistungen: 8 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2024-12-31"
+            },
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-4",
+              "quote": "Darlehen: 20 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2024-12-31"
+            },
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-7",
+              "quote": "in diesem Beispiel wird keine Fälligkeit innerhalb von zwölf Monaten angenommen.",
+              "reference": "Erläuterungen",
+              "period": "2024-12-31"
+            }
+          ]
+        },
+        {
+          "category": "leverage",
+          "text": {
+            "en": "Loans were 0.63 times equity (20 / 32, calculated). This simple ratio does not describe covenants, interest-rate terms, or borrowing availability.",
+            "de": "Die Darlehen entsprachen dem 0,63-Fachen des Eigenkapitals (20 / 32, berechnet). Diese einfache Kennzahl beschreibt weder Covenants noch Zinssatzbedingungen oder verfügbare Kreditlinien."
+          },
+          "value": { "en": "0.63x (20 / 32, calculated)", "de": "0,63x (20 / 32, berechnet)" },
+          "unit": { "en": "loans / equity", "de": "Darlehen / Eigenkapital" },
+          "period": "2024-12-31",
+          "definition": {
+            "en": "Loans divided by reported equity.",
+            "de": "Darlehen geteilt durch das ausgewiesene Eigenkapital."
+          },
+          "evidence": [
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-4",
+              "quote": "Darlehen: 20 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2024-12-31"
+            },
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-4",
+              "quote": "Eigenkapital: 32 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2024-12-31"
+            }
+          ]
+        },
+        {
+          "category": "cash_flow",
+          "text": {
+            "en": "Operating cash flow after property purchases was 4 million EUR (9 - 5, calculated), before loan repayment and distributions.",
+            "de": "Nach Investitionen in Sachanlagen betrug der operative Cashflow 4 Mio. EUR (9 - 5, berechnet), vor Darlehenstilgung und Ausschüttungen."
+          },
+          "value": { "en": "4 million EUR (9 - 5, calculated)", "de": "4 Mio. EUR (9 - 5, berechnet)" },
+          "unit": {
+            "en": "operating cash flow after property purchases",
+            "de": "operativer Cashflow nach Investitionen in Sachanlagen"
+          },
+          "period": "2024",
+          "definition": {
+            "en": "Net cash from operating activities less property purchases; not a company-defined measure.",
+            "de": "Nettozahlungsmittel aus betrieblicher Tätigkeit abzüglich Investitionen in Sachanlagen; keine vom Unternehmen definierte Kennzahl."
+          },
+          "evidence": [
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-5",
+              "quote": "Nettozahlungsmittel aus betrieblicher Tätigkeit: 9 Mio. EUR",
+              "reference": "Kapitalflussrechnung",
+              "period": "2024"
+            },
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-5",
+              "quote": "Investitionen in Sachanlagen: (5) Mio. EUR",
+              "reference": "Kapitalflussrechnung",
+              "period": "2024"
+            }
+          ]
+        }
+      ],
+      "limits": {
+        "en": "Manual review covered every section in the supplied fictional, unaudited document. Figures were checked for internal arithmetic, not verified externally. No market-price or currency exposure is disclosed. The preliminary score is limited to this document; no bias finding does not establish neutrality. Not investment advice.",
+        "de": "Die manuelle Prüfung umfasste alle Abschnitte des bereitgestellten fiktiven, ungeprüften Dokuments. Die Zahlen wurden intern rechnerisch, nicht extern verifiziert. Marktpreis- oder Währungsrisiken werden nicht offengelegt. Der vorläufige Score gilt nur für dieses Dokument; kein Bias-Befund belegt keine Neutralität. Keine Anlageberatung."
+      }
+    }
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000005",
+    "market": "DE",
+    "createdAt": "2026-12-06T19:30:47Z",
+    "payload": {
+      "version": 1,
+      "reviewMethod": "manual",
+      "reviewScope": "All eight sections in both supplied fictional sources were reviewed. No external verification was performed.",
+      "filings": [
+        {
+          "id": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+          "formType": "ANNUAL",
+          "title": "Fiktiver Jahresabschluss — Geschäftsjahr 2025",
+          "period": "Geschäftsjahr bis 2025-12-31",
+          "role": "primary",
+          "status": "retrieved"
+        },
+        {
+          "id": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+          "formType": "ANNUAL",
+          "title": "Fiktiver Jahresabschluss — Geschäftsjahr 2024",
+          "period": "Geschäftsjahr bis 2024-12-31",
+          "role": "prior",
+          "status": "retrieved"
+        }
+      ],
+      "coverage": { "reviewed": 16, "total": 16, "rejected": 0, "complete": true },
+      "score": 100,
+      "scoreGate": "preliminary",
+      "summary": [
+        {
+          "text": {
+            "en": "For 2025, revenue was 96 million EUR and net income 9 million EUR. The revenue-recognition basis and unaudited status are stated consistently with the 2024 document.",
+            "de": "Für 2025 betrugen die Umsatzerlöse 96 Mio. EUR und der Jahresüberschuss 9 Mio. EUR. Die Grundlage der Umsatzrealisierung und der ungeprüfte Status werden wie im Dokument für 2024 angegeben."
+          },
+          "evidence": [
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-2",
+              "quote": "Umsatzerlöse werden bei Lieferung und Abnahme der Produktionsleistungen erfasst.",
+              "reference": "Rechnungslegungsgrundlage",
+              "period": "2025"
+            },
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-3",
+              "quote": "Umsatzerlöse: 96 Mio. EUR",
+              "reference": "Gewinn- und Verlustrechnung",
+              "period": "2025"
+            },
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-3",
+              "quote": "Jahresüberschuss: 9 Mio. EUR",
+              "reference": "Gewinn- und Verlustrechnung",
+              "period": "2025"
+            },
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-2",
+              "quote": "Die Beispiele sind ungeprüft und fiktiv.",
+              "reference": "Rechnungslegungsgrundlage",
+              "period": "2025"
+            },
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-2",
+              "quote": "Umsatzerlöse werden bei Lieferung und Abnahme der Produktionsleistungen erfasst.",
+              "reference": "Rechnungslegungsgrundlage",
+              "period": "2024"
+            },
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-2",
+              "quote": "Die Beispiele sind ungeprüft und fiktiv.",
+              "reference": "Rechnungslegungsgrundlage",
+              "period": "2024"
+            }
+          ]
+        },
+        {
+          "text": {
+            "en": "At December 31, 2025, total assets were 69 million EUR, cash 15 million EUR, loans 19 million EUR, and equity 41 million EUR. Assets equal reported liabilities plus equity.",
+            "de": "Zum 31. Dezember 2025 beliefen sich die Vermögenswerte auf 69 Mio. EUR, die Zahlungsmittel auf 15 Mio. EUR, die Darlehen auf 19 Mio. EUR und das Eigenkapital auf 41 Mio. EUR. Die Vermögenswerte entsprechen den ausgewiesenen Verbindlichkeiten zuzüglich Eigenkapital."
+          },
+          "evidence": [
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-4",
+              "quote": "Bilanzsumme: 69 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-4",
+              "quote": "Zahlungsmittel: 15 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-4",
+              "quote": "Darlehen: 19 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-4",
+              "quote": "Eigenkapital: 41 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-4",
+              "quote": "Summe der Verbindlichkeiten und des Eigenkapitals: 69 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2025-12-31"
+            }
+          ]
+        }
+      ],
+      "changes": [
+        {
+          "text": {
+            "en": "Revenue increased from 80 to 96 million EUR (+20%). Gross profit rose from 32 to 39 million EUR; gross margin increased from 40.0% to 40.6% (calculated). The statements give no cause or segment detail for the change.",
+            "de": "Die Umsatzerlöse stiegen von 80 auf 96 Mio. EUR (+20 %). Das Rohergebnis stieg von 32 auf 39 Mio. EUR; die Bruttomarge erhöhte sich von 40,0 % auf 40,6 % (berechnet). Die Abschlüsse nennen weder Ursache noch Segmentdetails für die Veränderung."
+          },
+          "evidence": [
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-3",
+              "quote": "Umsatzerlöse: 80 Mio. EUR",
+              "reference": "2024 Gewinn- und Verlustrechnung",
+              "period": "2024"
+            },
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-3",
+              "quote": "Umsatzerlöse: 96 Mio. EUR",
+              "reference": "2025 Gewinn- und Verlustrechnung",
+              "period": "2025"
+            },
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-3",
+              "quote": "Rohergebnis: 32 Mio. EUR",
+              "reference": "2024 Gewinn- und Verlustrechnung",
+              "period": "2024"
+            },
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-3",
+              "quote": "Rohergebnis: 39 Mio. EUR",
+              "reference": "2025 Gewinn- und Verlustrechnung",
+              "period": "2025"
+            }
+          ]
+        },
+        {
+          "text": {
+            "en": "Operating income increased from 10 to 13 million EUR and net income from 7 to 9 million EUR. These are reported changes; the documents do not explain their causes.",
+            "de": "Das Betriebsergebnis stieg von 10 auf 13 Mio. EUR und der Jahresüberschuss von 7 auf 9 Mio. EUR. Dies sind ausgewiesene Veränderungen; die Dokumente erläutern deren Ursachen nicht."
+          },
+          "evidence": [
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-3",
+              "quote": "Betriebsergebnis: 10 Mio. EUR",
+              "reference": "2024 Gewinn- und Verlustrechnung",
+              "period": "2024"
+            },
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-3",
+              "quote": "Betriebsergebnis: 13 Mio. EUR",
+              "reference": "2025 Gewinn- und Verlustrechnung",
+              "period": "2025"
+            },
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-3",
+              "quote": "Jahresüberschuss: 7 Mio. EUR",
+              "reference": "2024 Gewinn- und Verlustrechnung",
+              "period": "2024"
+            },
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-3",
+              "quote": "Jahresüberschuss: 9 Mio. EUR",
+              "reference": "2025 Gewinn- und Verlustrechnung",
+              "period": "2025"
+            }
+          ]
+        },
+        {
+          "text": {
+            "en": "Year-end cash increased from 10 to 15 million EUR while loans declined from 20 to 19 million EUR. Operating cash flow after property purchases increased from 4 to 6 million EUR (calculated); no cause is established.",
+            "de": "Der Zahlungsmittelbestand zum Jahresende stieg von 10 auf 15 Mio. EUR, während die Darlehen von 20 auf 19 Mio. EUR zurückgingen. Der operative Cashflow nach Investitionen in Sachanlagen stieg von 4 auf 6 Mio. EUR (berechnet); eine Ursache ist nicht belegt."
+          },
+          "evidence": [
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-4",
+              "quote": "Zahlungsmittel: 10 Mio. EUR",
+              "reference": "2024 Bilanz",
+              "period": "2024-12-31"
+            },
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-4",
+              "quote": "Zahlungsmittel: 15 Mio. EUR",
+              "reference": "2025 Bilanz",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-4",
+              "quote": "Darlehen: 20 Mio. EUR",
+              "reference": "2024 Bilanz",
+              "period": "2024-12-31"
+            },
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-4",
+              "quote": "Darlehen: 19 Mio. EUR",
+              "reference": "2025 Bilanz",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-5",
+              "quote": "Nettozahlungsmittel aus betrieblicher Tätigkeit: 9 Mio. EUR",
+              "reference": "2024 Kapitalflussrechnung",
+              "period": "2024"
+            },
+            {
+              "filingId": "83c2bab9e6ea04f22151a10e1a7fcba15f307a0c808940069030dba5a3e420e0",
+              "anchor": "section-5",
+              "quote": "Investitionen in Sachanlagen: (5) Mio. EUR",
+              "reference": "2024 Kapitalflussrechnung",
+              "period": "2024"
+            },
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-5",
+              "quote": "Nettozahlungsmittel aus betrieblicher Tätigkeit: 10 Mio. EUR",
+              "reference": "2025 Kapitalflussrechnung",
+              "period": "2025"
+            },
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-5",
+              "quote": "Investitionen in Sachanlagen: (4) Mio. EUR",
+              "reference": "2025 Kapitalflussrechnung",
+              "period": "2025"
+            }
+          ]
+        }
+      ],
+      "findings": [],
+      "risks": [
+        {
+          "category": "liquidity",
+          "text": {
+            "en": "At year-end, cash was 15 million EUR, trade payables 9 million EUR, and loans 19 million EUR. The note assumes no revolving-credit maturity within twelve months; a full short-term liquidity measure is unavailable.",
+            "de": "Zum Jahresende beliefen sich die Zahlungsmittel auf 15 Mio. EUR, die Verbindlichkeiten aus Lieferungen und Leistungen auf 9 Mio. EUR und die Darlehen auf 19 Mio. EUR. Die Erläuterung unterstellt keine Fälligkeit der revolvierenden Kreditlinie innerhalb von zwölf Monaten; eine vollständige kurzfristige Liquiditätskennzahl ist nicht verfügbar."
+          },
+          "value": {
+            "en": "Cash 15; trade payables 9; loans 19",
+            "de": "Zahlungsmittel 15; Verbindlichkeiten 9; Darlehen 19"
+          },
+          "unit": { "en": "million EUR", "de": "Mio. EUR" },
+          "period": "2025-12-31",
+          "definition": {
+            "en": "Reported balances; not a current ratio. No payable maturity schedule or facility covenants are provided.",
+            "de": "Ausgewiesene Bestände; keine Liquiditätskennzahl. Fälligkeiten der Verbindlichkeiten und Kreditlinien-Covenants sind nicht angegeben."
+          },
+          "evidence": [
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-4",
+              "quote": "Zahlungsmittel: 15 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-4",
+              "quote": "Verbindlichkeiten aus Lieferungen und Leistungen: 9 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-4",
+              "quote": "Darlehen: 19 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-7",
+              "quote": "keine Fälligkeit innerhalb von zwölf Monaten angenommen.",
+              "reference": "Erläuterungen",
+              "period": "2025-12-31"
+            }
+          ]
+        },
+        {
+          "category": "leverage",
+          "text": {
+            "en": "Loans were 0.46 times equity (19 / 41, calculated). This simple ratio does not describe covenants, interest-rate terms, or borrowing availability.",
+            "de": "Die Darlehen entsprachen dem 0,46-Fachen des Eigenkapitals (19 / 41, berechnet). Diese einfache Kennzahl beschreibt weder Covenants noch Zinssatzbedingungen oder verfügbare Kreditlinien."
+          },
+          "value": { "en": "0.46x (19 / 41, calculated)", "de": "0,46x (19 / 41, berechnet)" },
+          "unit": { "en": "loans / equity", "de": "Darlehen / Eigenkapital" },
+          "period": "2025-12-31",
+          "definition": {
+            "en": "Loans divided by reported equity.",
+            "de": "Darlehen geteilt durch das ausgewiesene Eigenkapital."
+          },
+          "evidence": [
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-4",
+              "quote": "Darlehen: 19 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-4",
+              "quote": "Eigenkapital: 41 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2025-12-31"
+            }
+          ]
+        },
+        {
+          "category": "cash_flow",
+          "text": {
+            "en": "Operating cash flow after property purchases was 6 million EUR (10 - 4, calculated), before loan repayment.",
+            "de": "Nach Investitionen in Sachanlagen betrug der operative Cashflow 6 Mio. EUR (10 - 4, berechnet), vor Darlehenstilgung."
+          },
+          "value": { "en": "6 million EUR (10 - 4, calculated)", "de": "6 Mio. EUR (10 - 4, berechnet)" },
+          "unit": {
+            "en": "operating cash flow after property purchases",
+            "de": "operativer Cashflow nach Investitionen in Sachanlagen"
+          },
+          "period": "2025",
+          "definition": {
+            "en": "Net cash from operating activities less property purchases; not a company-defined measure.",
+            "de": "Nettozahlungsmittel aus betrieblicher Tätigkeit abzüglich Investitionen in Sachanlagen; keine vom Unternehmen definierte Kennzahl."
+          },
+          "evidence": [
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-5",
+              "quote": "Nettozahlungsmittel aus betrieblicher Tätigkeit: 10 Mio. EUR",
+              "reference": "Kapitalflussrechnung",
+              "period": "2025"
+            },
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-5",
+              "quote": "Investitionen in Sachanlagen: (4) Mio. EUR",
+              "reference": "Kapitalflussrechnung",
+              "period": "2025"
+            }
+          ]
+        }
+      ],
+      "limits": {
+        "en": "Manual review covered every section in both supplied fictional, unaudited documents. Figures and like-for-like annual calculations were checked internally, not verified externally. The preliminary score applies only to these documents; no bias finding does not establish neutrality. No market-price or currency exposure is disclosed. Not investment advice.",
+        "de": "Die manuelle Prüfung umfasste alle Abschnitte beider bereitgestellter fiktiver, ungeprüfter Dokumente. Zahlen und Jahresvergleiche wurden intern, nicht extern verifiziert. Der vorläufige Score gilt nur für diese Dokumente; kein Bias-Befund belegt keine Neutralität. Marktpreis- oder Währungsrisiken werden nicht offengelegt. Keine Anlageberatung."
+      }
+    }
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000006",
+    "market": "DE",
+    "createdAt": "2026-12-06T19:30:47Z",
+    "payload": {
+      "version": 1,
+      "reviewMethod": "manual",
+      "reviewScope": "All eight sections in the interim source and all eight sections in its annual balance-sheet context were reviewed. Six-month flows were not compared with full-year flows.",
+      "filings": [
+        {
+          "id": "499aea105b96bc33e2ef143d9fa8dc2c76ce01d0b8f7b04a0c668fbaaa98ecf2",
+          "formType": "INTERIM",
+          "title": "Fiktiver Zwischenabschluss — sechs Monate bis zum 30. Juni 2026",
+          "period": "Sechs Monate bis 2026-06-30",
+          "role": "primary",
+          "status": "retrieved"
+        },
+        {
+          "id": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+          "formType": "ANNUAL",
+          "title": "Fiktiver Jahresabschluss — Geschäftsjahr 2025",
+          "period": "Geschäftsjahr bis 2025-12-31",
+          "role": "context",
+          "status": "retrieved"
+        }
+      ],
+      "coverage": { "reviewed": 16, "total": 16, "rejected": 0, "complete": true },
+      "score": 100,
+      "scoreGate": "preliminary",
+      "summary": [
+        {
+          "text": {
+            "en": "For the six months ended June 30, 2026, revenue was 58 million EUR and net income 7 million EUR. No first-half 2025 statement is supplied, so these six-month flows are not compared with full-year 2025.",
+            "de": "Für die sechs Monate bis zum 30. Juni 2026 betrugen die Umsatzerlöse 58 Mio. EUR und der Jahresüberschuss 7 Mio. EUR. Ein Abschluss für das erste Halbjahr 2025 ist nicht enthalten; die Halbjahreswerte werden daher nicht mit dem Gesamtjahr 2025 verglichen."
+          },
+          "evidence": [
+            {
+              "filingId": "499aea105b96bc33e2ef143d9fa8dc2c76ce01d0b8f7b04a0c668fbaaa98ecf2",
+              "anchor": "section-0",
+              "quote": "Fiktiver Zwischenabschluss für die sechs Monate bis zum 30. Juni 2026",
+              "reference": "Dokumenttitel",
+              "period": "2026-01-01 to 2026-06-30"
+            },
+            {
+              "filingId": "499aea105b96bc33e2ef143d9fa8dc2c76ce01d0b8f7b04a0c668fbaaa98ecf2",
+              "anchor": "section-3",
+              "quote": "Umsatzerlöse: 58 Mio. EUR",
+              "reference": "Gewinn- und Verlustrechnung",
+              "period": "Sechs Monate bis 2026-06-30"
+            },
+            {
+              "filingId": "499aea105b96bc33e2ef143d9fa8dc2c76ce01d0b8f7b04a0c668fbaaa98ecf2",
+              "anchor": "section-3",
+              "quote": "Jahresüberschuss: 7 Mio. EUR",
+              "reference": "Gewinn- und Verlustrechnung",
+              "period": "Sechs Monate bis 2026-06-30"
+            }
+          ]
+        },
+        {
+          "text": {
+            "en": "At June 30, cash was 17 million EUR, loans 19 million EUR, total assets 75 million EUR, and equity 46 million EUR. Operating cash flow after property purchases was 4 million EUR (calculated).",
+            "de": "Zum 30. Juni betrugen die Zahlungsmittel 17 Mio. EUR, die Darlehen 19 Mio. EUR, die Vermögenswerte 75 Mio. EUR und das Eigenkapital 46 Mio. EUR. Der operative Cashflow nach Investitionen in Sachanlagen betrug 4 Mio. EUR (berechnet)."
+          },
+          "evidence": [
+            {
+              "filingId": "499aea105b96bc33e2ef143d9fa8dc2c76ce01d0b8f7b04a0c668fbaaa98ecf2",
+              "anchor": "section-4",
+              "quote": "Zahlungsmittel: 17 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2026-06-30"
+            },
+            {
+              "filingId": "499aea105b96bc33e2ef143d9fa8dc2c76ce01d0b8f7b04a0c668fbaaa98ecf2",
+              "anchor": "section-4",
+              "quote": "Darlehen: 19 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2026-06-30"
+            },
+            {
+              "filingId": "499aea105b96bc33e2ef143d9fa8dc2c76ce01d0b8f7b04a0c668fbaaa98ecf2",
+              "anchor": "section-4",
+              "quote": "Bilanzsumme: 75 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2026-06-30"
+            },
+            {
+              "filingId": "499aea105b96bc33e2ef143d9fa8dc2c76ce01d0b8f7b04a0c668fbaaa98ecf2",
+              "anchor": "section-4",
+              "quote": "Eigenkapital: 46 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2026-06-30"
+            },
+            {
+              "filingId": "499aea105b96bc33e2ef143d9fa8dc2c76ce01d0b8f7b04a0c668fbaaa98ecf2",
+              "anchor": "section-5",
+              "quote": "Nettozahlungsmittel aus betrieblicher Tätigkeit: 7 Mio. EUR",
+              "reference": "Kapitalflussrechnung",
+              "period": "Sechs Monate bis 2026-06-30"
+            },
+            {
+              "filingId": "499aea105b96bc33e2ef143d9fa8dc2c76ce01d0b8f7b04a0c668fbaaa98ecf2",
+              "anchor": "section-5",
+              "quote": "Investitionen in Sachanlagen: (3) Mio. EUR",
+              "reference": "Kapitalflussrechnung",
+              "period": "Sechs Monate bis 2026-06-30"
+            }
+          ]
+        }
+      ],
+      "changes": [
+        {
+          "text": {
+            "en": "Comparing balance-sheet dates only, cash increased from 15 million EUR at December 31, 2025 to 17 million EUR at June 30, 2026; loans remained 19 million EUR, while total assets rose from 69 to 75 million EUR and equity from 41 to 46 million EUR. No cause is stated. Income and cash-flow periods are not comparable.",
+            "de": "Beim Vergleich ausschließlich der Bilanzstichtage stiegen die Zahlungsmittel von 15 Mio. EUR am 31. Dezember 2025 auf 17 Mio. EUR am 30. Juni 2026; die Darlehen blieben bei 19 Mio. EUR, während die Vermögenswerte von 69 auf 75 Mio. EUR und das Eigenkapital von 41 auf 46 Mio. EUR stiegen. Eine Ursache wird nicht genannt. Berichtszeiträume von Gewinn- und Kapitalflussrechnung sind nicht vergleichbar."
+          },
+          "evidence": [
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-4",
+              "quote": "Zahlungsmittel: 15 Mio. EUR",
+              "reference": "2025 Bilanz",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "499aea105b96bc33e2ef143d9fa8dc2c76ce01d0b8f7b04a0c668fbaaa98ecf2",
+              "anchor": "section-4",
+              "quote": "Zahlungsmittel: 17 Mio. EUR",
+              "reference": "2026 Zwischenbilanz",
+              "period": "2026-06-30"
+            },
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-4",
+              "quote": "Darlehen: 19 Mio. EUR",
+              "reference": "2025 Bilanz",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "499aea105b96bc33e2ef143d9fa8dc2c76ce01d0b8f7b04a0c668fbaaa98ecf2",
+              "anchor": "section-4",
+              "quote": "Darlehen: 19 Mio. EUR",
+              "reference": "2026 Zwischenbilanz",
+              "period": "2026-06-30"
+            },
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-4",
+              "quote": "Bilanzsumme: 69 Mio. EUR",
+              "reference": "2025 Bilanz",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "499aea105b96bc33e2ef143d9fa8dc2c76ce01d0b8f7b04a0c668fbaaa98ecf2",
+              "anchor": "section-4",
+              "quote": "Bilanzsumme: 75 Mio. EUR",
+              "reference": "2026 Zwischenbilanz",
+              "period": "2026-06-30"
+            },
+            {
+              "filingId": "809b90cdd9966e961d12bc22f3ea9874adf9be0f5ea627d1415fadeccf447a4d",
+              "anchor": "section-4",
+              "quote": "Eigenkapital: 41 Mio. EUR",
+              "reference": "2025 Bilanz",
+              "period": "2025-12-31"
+            },
+            {
+              "filingId": "499aea105b96bc33e2ef143d9fa8dc2c76ce01d0b8f7b04a0c668fbaaa98ecf2",
+              "anchor": "section-4",
+              "quote": "Eigenkapital: 46 Mio. EUR",
+              "reference": "2026 Zwischenbilanz",
+              "period": "2026-06-30"
+            }
+          ]
+        }
+      ],
+      "findings": [],
+      "risks": [
+        {
+          "category": "liquidity",
+          "text": {
+            "en": "At June 30, cash was 17 million EUR, trade payables 10 million EUR, and loans 19 million EUR. The note assumes no revolving-credit maturity within twelve months; a full short-term liquidity measure is unavailable.",
+            "de": "Zum 30. Juni betrugen die Zahlungsmittel 17 Mio. EUR, die Verbindlichkeiten aus Lieferungen und Leistungen 10 Mio. EUR und die Darlehen 19 Mio. EUR. Die Erläuterung unterstellt keine Fälligkeit der revolvierenden Kreditlinie innerhalb von zwölf Monaten; eine vollständige kurzfristige Liquiditätskennzahl ist nicht verfügbar."
+          },
+          "value": {
+            "en": "Cash 17; trade payables 10; loans 19",
+            "de": "Zahlungsmittel 17; Verbindlichkeiten 10; Darlehen 19"
+          },
+          "unit": { "en": "million EUR", "de": "Mio. EUR" },
+          "period": "2026-06-30",
+          "definition": {
+            "en": "Reported balances; not a current ratio. No payable maturity schedule or facility covenants are provided.",
+            "de": "Ausgewiesene Bestände; keine Liquiditätskennzahl. Fälligkeiten der Verbindlichkeiten und Kreditlinien-Covenants sind nicht angegeben."
+          },
+          "evidence": [
+            {
+              "filingId": "499aea105b96bc33e2ef143d9fa8dc2c76ce01d0b8f7b04a0c668fbaaa98ecf2",
+              "anchor": "section-4",
+              "quote": "Zahlungsmittel: 17 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2026-06-30"
+            },
+            {
+              "filingId": "499aea105b96bc33e2ef143d9fa8dc2c76ce01d0b8f7b04a0c668fbaaa98ecf2",
+              "anchor": "section-4",
+              "quote": "Verbindlichkeiten aus Lieferungen und Leistungen: 10 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2026-06-30"
+            },
+            {
+              "filingId": "499aea105b96bc33e2ef143d9fa8dc2c76ce01d0b8f7b04a0c668fbaaa98ecf2",
+              "anchor": "section-4",
+              "quote": "Darlehen: 19 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2026-06-30"
+            },
+            {
+              "filingId": "499aea105b96bc33e2ef143d9fa8dc2c76ce01d0b8f7b04a0c668fbaaa98ecf2",
+              "anchor": "section-7",
+              "quote": "keine Fälligkeit innerhalb von zwölf Monaten angenommen.",
+              "reference": "Erläuterungen",
+              "period": "2026-06-30"
+            }
+          ]
+        },
+        {
+          "category": "leverage",
+          "text": {
+            "en": "Loans were 0.41 times equity (19 / 46, calculated). This simple ratio does not describe covenants, interest-rate terms, or borrowing availability.",
+            "de": "Die Darlehen entsprachen dem 0,41-Fachen des Eigenkapitals (19 / 46, berechnet). Diese einfache Kennzahl beschreibt weder Covenants noch Zinssatzbedingungen oder verfügbare Kreditlinien."
+          },
+          "value": { "en": "0.41x (19 / 46, calculated)", "de": "0,41x (19 / 46, berechnet)" },
+          "unit": { "en": "loans / equity", "de": "Darlehen / Eigenkapital" },
+          "period": "2026-06-30",
+          "definition": {
+            "en": "Loans divided by reported equity.",
+            "de": "Darlehen geteilt durch das ausgewiesene Eigenkapital."
+          },
+          "evidence": [
+            {
+              "filingId": "499aea105b96bc33e2ef143d9fa8dc2c76ce01d0b8f7b04a0c668fbaaa98ecf2",
+              "anchor": "section-4",
+              "quote": "Darlehen: 19 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2026-06-30"
+            },
+            {
+              "filingId": "499aea105b96bc33e2ef143d9fa8dc2c76ce01d0b8f7b04a0c668fbaaa98ecf2",
+              "anchor": "section-4",
+              "quote": "Eigenkapital: 46 Mio. EUR",
+              "reference": "Bilanz",
+              "period": "2026-06-30"
+            }
+          ]
+        },
+        {
+          "category": "cash_flow",
+          "text": {
+            "en": "Operating cash flow after property purchases was 4 million EUR (7 - 3, calculated), before loan repayment and distributions.",
+            "de": "Nach Investitionen in Sachanlagen betrug der operative Cashflow 4 Mio. EUR (7 - 3, berechnet), vor Darlehenstilgung und Ausschüttungen."
+          },
+          "value": { "en": "4 million EUR (7 - 3, calculated)", "de": "4 Mio. EUR (7 - 3, berechnet)" },
+          "unit": {
+            "en": "operating cash flow after property purchases",
+            "de": "operativer Cashflow nach Investitionen in Sachanlagen"
+          },
+          "period": "Six months ended 2026-06-30",
+          "definition": {
+            "en": "Net cash from operating activities less property purchases; not a company-defined measure.",
+            "de": "Nettozahlungsmittel aus betrieblicher Tätigkeit abzüglich Investitionen in Sachanlagen; keine vom Unternehmen definierte Kennzahl."
+          },
+          "evidence": [
+            {
+              "filingId": "499aea105b96bc33e2ef143d9fa8dc2c76ce01d0b8f7b04a0c668fbaaa98ecf2",
+              "anchor": "section-5",
+              "quote": "Nettozahlungsmittel aus betrieblicher Tätigkeit: 7 Mio. EUR",
+              "reference": "Kapitalflussrechnung",
+              "period": "Six months ended 2026-06-30"
+            },
+            {
+              "filingId": "499aea105b96bc33e2ef143d9fa8dc2c76ce01d0b8f7b04a0c668fbaaa98ecf2",
+              "anchor": "section-5",
+              "quote": "Investitionen in Sachanlagen: (3) Mio. EUR",
+              "reference": "Kapitalflussrechnung",
+              "period": "Six months ended 2026-06-30"
+            }
+          ]
+        }
+      ],
+      "limits": {
+        "en": "Manual review covered every section in the supplied fictional interim document and its fictional annual balance-sheet context. Six-month flows were not compared with full-year flows. Figures were checked internally, not verified externally. The preliminary score applies only to the reviewed material; no bias finding does not establish neutrality. Not investment advice.",
+        "de": "Die manuelle Prüfung umfasste alle Abschnitte des fiktiven Zwischenabschlusses und seines fiktiven Jahresabschluss-Kontexts für Bilanzvergleiche. Halbjahreswerte wurden nicht mit Gesamtjahreswerten verglichen. Die Zahlen wurden intern, nicht extern verifiziert. Der vorläufige Score gilt nur für das geprüfte Material; kein Bias-Befund belegt keine Neutralität. Keine Anlageberatung."
+      }
+    }
+  }
+]

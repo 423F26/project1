@@ -17,7 +17,7 @@ In the hosted deployment, Cloudflare Access and a Tunnel sit in front of the HTT
 4. The worker retrieves and extracts selected documents, validates report evidence, and saves the result and provenance in the analysis catalog.
 5. A report links to its source evidence in the self-hosted PDF/HTML viewer. XML and text are displayed as escaped text.
 
-The company page is currently a **manual report setup page**. It does not render the full filing archive, combined assessment, or report history. The catalog is a local record of items Zwicky has encountered, not a complete publisher archive.
+Company pages show saved reports and report history alongside manual report setup. Their filing catalogs are local records of items Zwicky has encountered, not complete publisher archives.
 
 ## Service boundaries
 
@@ -34,7 +34,9 @@ The company page is currently a **manual report setup page**. It does not render
 | `src/report_worker.py` | Local report generation, evidence validation, and artifact retention |
 | `public/` | Bilingual search UI, company controls, styling, and evidence viewer |
 
-The feed database and analysis database are separate. SEC filing identity uses CIK and accession; German filings use validated registry URLs. German company identity uses the exact normalized registry description—Zwicky does not guess fuzzy matches. Publisher failures can fall back to matching saved company metadata.
+The feed database and analysis database are separate. Feed rows key on source, upstream item ID, and document link, preserving an older link when a publisher reuses an ID; first-discovery time remains stable across repeat scrapes and duplicate feeds. German company identity uses the exact normalized registry description—Zwicky does not guess fuzzy matches. Publisher failures can fall back to matching saved company metadata.
+
+The optional GLSB demo uses fictional company identities. Six static, evidence-linked reports are seeded without model execution; source hashes and quoted anchors are checked, but these checks do not independently validate financial conclusions or calibrate scores. Demo records never enter regulator catalogs or Recent Filings. They can be seeded into the app's analysis volume or into the separate demo deployment's dedicated volumes.
 
 ## Repository layout
 
@@ -78,7 +80,7 @@ The local Gemma 3 270M IT model helps build reports with three sections: **What 
 
 An unusable model response does not block later passages. The report discloses skipped requests, keeps validated summary entries when consolidation fails, and retains unreconciled findings as potential concerns. Validated comparisons are saved as they are produced. If an optional company assessment fails, the filing report still publishes.
 
-**Current limit:** Automated reports stay partial because the model does not certify full-document review or table interpretation. The worker uses the [bias formula](BIAS.md#score-design) to publish preliminary scores for eligible reviewed material. It withholds scores for missing or rejected bias-review output. No human-approved or company-wide score is published.
+**Current limit:** Automated reports stay partial because the model does not certify full-document review or table interpretation. The worker uses the [bias formula](BIAS.md#score-design) to publish preliminary scores for eligible reviewed material. It withholds scores for missing or rejected bias-review output. Except for the static fictional GLSB demo, no human-approved score is published. No company-wide score is published.
 
 The separate sentiment worker uses local FinBERT for English passages and translates German passages locally before classification. Sentiment describes positive, negative, or neutral wording; it does not establish bias, support a claim, or qualify a report for a score.
 
@@ -86,7 +88,7 @@ The separate sentiment worker uses local FinBERT for English passages and transl
 
 - Models run locally. Filing text is not sent to a hosted model or external inference API. The app does contact fixed publishers to retrieve feeds and source documents.
 - Source documents are untrusted input. HTML is sanitized and sandboxed; scripts and source-controlled network requests are blocked. PDF.js and its worker are served locally.
-- TLS, exact host allowlists, same-origin write checks, bounded requests and uploads, and rate limits protect the web service. Keep the origin private behind Cloudflare Access. The long-running web and worker containers use unprivileged users, read-only root filesystems, and dropped capabilities; one-shot volume initialization runs as root only to set volume ownership.
+- TLS, exact host allowlists, same-origin write checks, bounded requests and uploads, and a default limit of 12,000 requests per 60-second window per socket address protect the web service. Compose exposes `RATE_LIMIT` for overrides. Keep the origin private behind Cloudflare Access. The long-running web and worker containers use unprivileged users, read-only root filesystems, and dropped capabilities; one-shot volume initialization runs as root only to set volume ownership.
 - The analysis volume has a 25 GiB **application-level** quota. Old eligible artifacts may be pruned while active inputs are protected; catalog metadata remains. This is not a physical disk quota.
 - Feed history persists separately in the `rss_data` volume. `docker compose down -v` deletes both named data volumes.
 

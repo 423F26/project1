@@ -234,7 +234,7 @@ function companyStore(db, normalizeFilings) {
     defaultReportSelection(id) {
       const primary = db
         .prepare(
-          "SELECT id FROM company_filings WHERE company_id=? AND report_date<>'' AND ((market='US' AND form_type IN ('10-K','10-KT','20-F','40-F','10-Q','10-QT')) OR (market='DE' AND form_type IN ('ANNUAL','INTERIM'))) ORDER BY CASE WHEN form_type IN ('10-K','10-KT','20-F','40-F','ANNUAL') THEN 0 ELSE 1 END,report_date DESC,filed_at DESC,id DESC",
+          "SELECT id FROM company_filings WHERE company_id=? AND report_date<>'' AND ((market='US' AND form_type IN ('10-K','10-KT','20-F','40-F','10-Q','10-QT','ANNUAL','INTERIM')) OR (market='DE' AND form_type IN ('ANNUAL','INTERIM'))) ORDER BY CASE WHEN form_type IN ('10-K','10-KT','20-F','40-F','ANNUAL') THEN 0 ELSE 1 END,report_date DESC,filed_at DESC,id DESC",
         )
         .get(id);
       const prior = primary ? this.prior(primary.id) : null;
@@ -286,6 +286,8 @@ function companyStore(db, normalizeFilings) {
       const filings = ids.map((id) => this.filing(id));
       if (!primaryId || filings.some((f) => !f || f.company_id !== cid))
         throw new Error('Choose cached filings from the same company.');
+      if (filings.some((f) => f.source_key.startsWith(`${f.market}:local-fictional:`)))
+        throw new Error('Fictional demo reports are static and cannot be run.');
       if (priorId) {
         const p = this.filing(primaryId),
           b = this.filing(priorId);

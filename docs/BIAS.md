@@ -2,13 +2,13 @@
 
 This page explains the rules used to shape Zwicky’s financial reports. It is a project methodology, not a regulatory definition or a claim that a company has acted dishonestly.
 
-> **Release status:** Automated reports are experimental and partial. An eligible report may show a preliminary bias score for the material actually reviewed. Passage sentiment is never used as a bias finding or score input.
+> **Release status:** Automated reports are experimental and partial. An eligible report may show a preliminary bias score for the material actually reviewed. The optional GLSB demo has six static manual reviews covering every section of the supplied short fictional documents; no external verification or score calibration is claimed. This narrow demo exception does not change automated-report limits. Passage sentiment is never used as a bias finding or score input.
 
 ## What counts as bias?
 
 Financial bias is wording, selection, or presentation that hides important financial meaning or steers readers away from a balanced view of evidence. It can affect how a reader understands performance, financial condition, costs, obligations, or risk—even when individual statements are accurate.
 
-Review the document, not a person’s motives. A finding does not prove fraud, dishonesty, or falsity. A score of 100, if one becomes eligible to show, would mean only that no qualifying bias was detected in the reviewed material; it would not verify the filing’s accuracy or completeness.
+Review the document, not a person’s motives. A finding does not prove fraud, dishonesty, or falsity. A score of 100 means only that no qualifying bias was detected in the reviewed material; it does not verify a filing’s accuracy or completeness.
 
 ## Review rules
 
@@ -57,7 +57,7 @@ Examples under this design: no findings → **100**; only minor issues at their 
 
 ### When a score must be withheld
 
-Withhold the score for summary-only reports, when no passage received a usable bias review, or when score-relevant model output fails validation. Eligible partial reports show the preliminary score, reviewed passages, and coverage limits. Automated review can miss bias or misinterpret disclosures. The score does not verify accuracy or completeness, establish neutrality, or apply to the company as a whole. Do not publish human-approved scores.
+Withhold the score for summary-only reports, when no passage received a usable bias review, or when score-relevant model output fails validation. Eligible partial reports show the preliminary score, reviewed passages, and coverage limits. Automated review can miss bias or misinterpret disclosures. The score does not verify accuracy or completeness, establish neutrality, or apply to the company as a whole. The GLSB demo’s static score applies only to its manually reviewed fictional material; it is not independently verified or calibrated. No other human-approved score is published.
 
 ## Report structure
 
