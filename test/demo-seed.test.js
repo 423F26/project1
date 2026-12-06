@@ -180,6 +180,10 @@ test('GLSB demo seed is idempotent, searchable in both markets, and serves persi
       assert.equal(primary.report_date, '2025-12-31');
       assert.equal(prior.report_date, '2024-12-31');
       assert.equal(primary.company_id, prior.company_id);
+      assert.throws(
+        () => store.catalog.enqueueReport({ companyId: primary.company_id, primaryId: primary.id }),
+        /static and cannot be run/,
+      );
     }
 
     server = createServer({
@@ -214,7 +218,7 @@ test('GLSB demo seed is idempotent, searchable in both markets, and serves persi
         assert.equal(page.status, 200);
         assert.match(page.body, new RegExp(`<html lang="${lang}">`));
         assert.match(page.body, /Saved reports|Gespeicherte Berichte/);
-        assert.match(page.body, /id="run" class="primary-action">/);
+        assert.match(page.body, /id="run" class="primary-action" disabled>/);
         assert.match(
           page.body,
           lang === 'de'

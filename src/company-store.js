@@ -286,6 +286,8 @@ function companyStore(db, normalizeFilings) {
       const filings = ids.map((id) => this.filing(id));
       if (!primaryId || filings.some((f) => !f || f.company_id !== cid))
         throw new Error('Choose cached filings from the same company.');
+      if (filings.some((f) => f.source_key.startsWith(`${f.market}:local-fictional:`)))
+        throw new Error('Fictional demo reports are static and cannot be run.');
       if (priorId) {
         const p = this.filing(primaryId),
           b = this.filing(priorId);

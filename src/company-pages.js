@@ -517,7 +517,9 @@ async function handleCompanyRequest({
       const body = `<h1>${esc(c.name)}</h1><p class="muted">${c.market === 'US' ? `${de ? 'Vereinigte Staaten' : 'United States'}${usIdentity ? ` · ${usIdentity}` : ''}` : de ? 'Deutschland' : 'Germany'}</p>${report}${history}<section><h2>${de ? 'Bericht manuell starten' : 'Run report manually'}</h2><div class="controls"><label>${de ? 'Hauptdokument' : 'Primary filing'}<select id="primary"><option value="">${de ? 'Auswählen' : 'Choose filing'}</option>${opts(selection.primaryId)}</select></label><label>${de ? 'Vergleich bestätigen oder weglassen' : 'Confirm or omit prior filing'}<select id="prior"${selection.primaryId ? '' : ' disabled'}><option value="">${de ? 'Kein Vergleich' : 'No comparison'}</option>${opts(selection.priorId)}</select></label></div><p>${de ? 'Wählen Sie das Hauptdokument und optional einen Vergleichszeitraum. Ein passender früherer Bericht kann vorgeschlagen werden.' : 'Choose a primary filing and optionally a prior period for comparison. A matching earlier filing may be suggested.'}</p><div class="report-actions"><button id="run" class="primary-action">${de ? 'Auswahl bestätigen und Bericht starten' : 'Confirm selection and run report'}</button></div><p id="status" role="status"></p><a id="new-report-link" hidden>${de ? 'Bericht öffnen' : 'Open report'}</a></section>`;
       const p = page(
         c.name,
-        body,
+        c.id.startsWith('us-local-') || c.identity.startsWith('local-fictional:')
+          ? body.replace('<button id="run" class="primary-action">', '<button id="run" class="primary-action" disabled>')
+          : body,
         { lang, id: c.id, selection, reportId: selectedReport?.id, reportStatus: selectedReport?.status, labels: Object.fromEntries(Object.entries(states).map(([key, labels]) => [key, labels[de ? 1 : 0]])) },
         companyScript,
       );
