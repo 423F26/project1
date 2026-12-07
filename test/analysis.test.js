@@ -73,13 +73,14 @@ test('legacy sentiment GET routes remain read-only and serve saved results', asy
     assert.equal(JSON.parse(final.body).result.passages[0].sentiment.label, 'neutral');
     const page = await apiRequest(server, { method: 'GET', url: `/analysis/${jobs[0].id}?lang=de` });
     assert.equal(page.status, 200);
-    assert.match(page.body, /Analysedetails/);
-    assert.match(page.body, /<a href="#main" style="color:#bfd8ed">Zum Inhalt<\/a>/);
+    assert.match(page.body, /Textstimmung/);
+    assert.match(page.body, /<a class="skip" href="#main">Zum Inhalt<\/a>/);
     assert.match(page.body, /<main id="main" tabindex="-1">/);
+    assert.match(page.body, /Help &amp; Documentation/);
     assert.match(page.body, /&lt;script&gt;source&lt;\/script&gt;/);
-    assert.match(page.body, /neutral/);
+    assert.match(page.body, /Neutral/);
     const pendingPage = await apiRequest(server, { method: 'GET', url: `/analysis/${jobs[1].id}` });
-    assert.match(pendingPage.body, /queued/);
+    assert.match(pendingPage.body, /Queued/);
     const crossOrigin = await apiRequest(server, { method: 'POST', url: '/api/analysis-jobs', body: JSON.stringify({ filings: [sec] }),
       headers: { 'content-type': 'application/json', origin: 'https://attacker.example' } });
     assert.equal(crossOrigin.status, 410);

@@ -74,9 +74,9 @@ Each finding must cite the exact commentary and its opposing evidence, including
 
 ## Report structure
 
-1. **What changed** — describe the selected filing’s business, revenue sources, segments, results, financial position, and major disclosed uncertainties. Compare a prior filing when available; identify both filings and periods. Separate reported facts, calculations, and interpretation.
-2. **Bias review** — explain findings, source passages, uncertainty, and review limits. Include a score only if the review is eligible.
-3. **Financial risk profile** — show separate indicators for liquidity and obligations, debt and leverage, cash flow, and market exposure. Every value needs its unit, period, definition or formula, and source evidence. Missing values remain unavailable; risk is not bias and these indicators are not combined into another score.
+1. **Bias review** — explain findings, source passages, uncertainty, and review limits. Include a score only if the review is eligible.
+2. **Key figures** — describe the selected filing’s business, revenue sources, segments, results, financial position, and major disclosed uncertainties. Compare a prior filing when available; identify both filings and periods. Separate reported facts, calculations, and interpretation. SEC Forms 3, 4, and 5 and amendments instead show their reported ownership disclosures.
+3. **Financial measures** — show separate indicators for liquidity and obligations, debt and leverage, cash flow, and market exposure. Every value needs its unit, period, definition or formula, and source evidence. Missing values remain unavailable; risk is not bias and these indicators are not combined into another score.
 
 Keep the report in one readable flow. Preserve source layout and page references, connect exact evidence to explanations, and use text labels rather than color alone. Keep original passages in their source language; explanations may be English or German. A report is limited to the reviewed documents and is not investment advice or an investor-suitability rating.
 

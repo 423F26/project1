@@ -97,7 +97,7 @@ if(languageSelect){languageSelect.value=pageData.lang;languageSelect.addEventLis
 ${script}
 
 `;
-  const html = `<!doctype html><html lang="${data.lang || 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Zwicky | ${esc(title)}</title><style>${style}</style></head><body><a class="skip" href="#main">${data.lang === 'de' ? 'Zum Inhalt' : 'Skip to content'}</a><main id="main" tabindex="-1"><header class="page-header"><a class="product-name" href="/"><span>Zwicky</span><img src="/zwicky-magnifier.png" alt="" aria-hidden="true"></a><label class="language-picker"><span class="visually-hidden">${data.lang === 'de' ? 'Sprache' : 'Language'}</span><select id="language-select" aria-label="${data.lang === 'de' ? 'Sprache' : 'Language'}"><option value="en"${data.lang === 'en' ? ' selected' : ''}>English</option><option value="de"${data.lang === 'de' ? ' selected' : ''}>Deutsch</option></select></label></header>${body}</main><script type="module" data-cfasync="false">${inline}</script></body></html>`;
+  const html = `<!doctype html><html lang="${data.lang || 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Zwicky | ${esc(title)}</title><style>${style}</style></head><body><a class="skip" href="#main">${data.lang === 'de' ? 'Zum Inhalt' : 'Skip to content'}</a><header class="page-header"><a class="product-name" href="/">Zwicky<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15 15 5 5"/></svg></a><label class="language-picker"><span class="visually-hidden">${data.lang === 'de' ? 'Sprache' : 'Language'}</span><select id="language-select" aria-label="${data.lang === 'de' ? 'Sprache' : 'Language'}"><option lang="en" value="en"${data.lang === 'en' ? ' selected' : ''}>English</option><option lang="de" value="de"${data.lang === 'de' ? ' selected' : ''}>Deutsch</option></select></label></header><main id="main" tabindex="-1">${body}</main><footer class="site-footer"><a href="https://423f26.github.io/project1/" lang="en">Help &amp; Documentation</a></footer><script type="module" data-cfasync="false">${inline}</script></body></html>`;
   return {
     html,
     csp: `default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'sha256-${createHash('sha256').update(inline).digest('base64')}'; connect-src 'self'; worker-src 'self'; img-src 'self' data:; frame-src 'self'; form-action 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`,
@@ -120,12 +120,12 @@ function evidenceKey(target, item) {
     .slice(0, 16);
 }
 function evidence(items, lang, reportId, target = 'what-changed') {
-  return (items || [])
-    .map(
+  if (!items.length) return '';
+  const de = lang === 'de';
+  return `<details class="report-evidence"><summary>${de ? 'Quellbelege' : 'Source evidence'} (${items.length})</summary>${items.map(
       (e) =>
-        `<blockquote><a href="/documents/${esc(e.filingId)}?report=${esc(reportId)}&amp;anchor=${encodeURIComponent(e.anchor || '')}&amp;evidence=${evidenceKey(target, e)}&amp;sourceHash=${e.sourceHash}&amp;lang=${lang}">${esc(e.quote)}</a><br><small>${esc(e.reference || e.anchor)}${e.period ? ` · ${lang === 'de' ? 'Berichtszeitraum' : 'Filing period'}: ${esc(e.period)}` : ''}</small></blockquote>`,
-    )
-    .join('');
+        `<blockquote>${esc(e.quote)}</blockquote><p class="muted"><a href="/documents/${esc(e.filingId)}?report=${esc(reportId)}&amp;anchor=${encodeURIComponent(e.anchor || '')}&amp;evidence=${evidenceKey(target, e)}&amp;sourceHash=${e.sourceHash}&amp;lang=${lang}">${de ? 'Beleg im Dokument öffnen' : 'Open passage in filing'}</a> · ${esc(e.reference || e.anchor)}${e.period ? ` · ${de ? 'Berichtszeitraum' : 'Filing period'}: ${esc(e.period)}` : ''}</p>`,
+    ).join('')}</details>`;
 }
 function reportText(value, lang) {
   return String(typeof value === 'string' || typeof value === 'number' ? value : value?.[lang] || value?.en || '');
@@ -169,14 +169,20 @@ function reportBody(r, lang, market = '', uploadFilingUrl = '') {
   const active =
       r.stage !== r.status && ['queued', 'running'].includes(r.status),
     stage = active ? stateText(r.stage, lang) : '',
-    metadata = `<p class="report-meta">${de ? 'Erstellt' : 'Created'}: ${esc(r.created_at)} · ${de ? 'Status' : 'Status'}: ${stateText(r.status, lang)}</p>`,
-    status = `<p id="report-status" role="status">${stage}</p>`;
+    status = `<p id="report-status" role="status">${stage}</p>`,
+    reportHero = (filings = []) => {
+      const primary = filings.find((filing) => filing.role === 'primary' || filing.id === r.primary_id);
+      const filing = primary
+        ? `<p class="report-primary">${[primary.formType, primary.title, primary.period].filter(Boolean).map(esc).join(' · ')}</p>`
+        : '';
+      return `<header class="report-hero"><p class="report-tag">${stateText(r.status, lang)}</p><h2 class="report-title">${de ? 'Bericht zur Einreichung' : 'Filing report'}</h2>${filing}${status}</header>`;
+    };
   if (!p || typeof p !== 'object' || Array.isArray(p) || p.version === 1 || p.version === '1') {
     const superseded = r.pipeline_version === 1 || p?.version === 1 || p?.version === '1';
     const reason = superseded
       ? (de ? 'Dieser Bericht wurde durch eine neuere Pipeline abgelöst.' : 'This report was superseded by a newer pipeline.')
       : (de ? 'Für diesen Lauf liegt kein bewertbarer Bericht vor.' : 'This run has no report that can be scored.');
-    return `<div class="report-fragment">${metadata}${status}<p class="report-score"><strong>${de ? 'Bias-Score dieses Berichts nicht verfügbar.' : 'Bias score unavailable for this report.'}</strong> ${reason}</p>${r.error ? `<p>${esc(r.error)}</p>` : ''}</div>`;
+    return `<div class="report-fragment">${reportHero()}<p class="report-score"><strong>${de ? 'Bias-Score dieses Berichts nicht verfügbar.' : 'Bias score unavailable for this report.'}</strong> ${reason}</p>${r.error ? `<p>${esc(r.error)}</p>` : ''}</div>`;
   }
 
   const localized = (value) => reportText(value, lang),
@@ -230,7 +236,7 @@ function reportBody(r, lang, market = '', uploadFilingUrl = '') {
     return `<p>${esc(raw)}</p>`;
   };
   const selected = filings.length
-    ? `<p class="report-label">${de ? 'Ausgewählte Dokumente und Zeiträume' : 'Selected filings and periods'}</p><ul class="report-filings">${filings
+    ? `<ul class="report-filings">${filings
         .map((f) => {
           const id =
               typeof f.id === 'string' && /^[a-f0-9]{64}$/.test(f.id)
@@ -253,7 +259,7 @@ function reportBody(r, lang, market = '', uploadFilingUrl = '') {
             sourceHash = reportSourceHash(p, id),
             label = [f.formType, f.title].filter(Boolean).map(esc).join(' · '),
             period = f.period || f.reportDate || f.filedAt || '—';
-          return `<li>${role ? `<strong>${role}</strong> · ` : ''}${id && sourceHash && f.status !== 'unavailable' ? `<a href="/documents/${id}?report=${reportId}&amp;sourceHash=${sourceHash}&amp;lang=${lang}">${label || esc(f.id)}</a>` : label || esc(f.id)} · ${de ? 'Zeitraum' : 'Period'}: ${esc(period)}${f.status ? ` · ${stateText(f.status, lang)}` : ''}${f.error ? ` · ${esc(f.error)}` : ''}${f.coverage?.extractionGaps ? (de ? ' · Nicht alle Seiten waren lesbar.' : ' · Some pages could not be read.') : ''}</li>`;
+          return `<li><p class="muted">${role || (de ? 'Dokument' : 'Filing')}</p><p>${id && sourceHash && f.status !== 'unavailable' ? `<a href="/documents/${id}?report=${reportId}&amp;sourceHash=${sourceHash}&amp;lang=${lang}">${label || esc(f.id)}</a>` : label || esc(f.id)} (${esc(period)})</p>${f.status ? `<p class="muted">${stateText(f.status, lang)}${f.error ? ` · ${esc(f.error)}` : ''}${f.coverage?.extractionGaps ? (de ? ' · Nicht alle Seiten waren lesbar.' : ' · Some pages could not be read.') : ''}</p>` : ''}</li>`;
         })
         .join('')}</ul>`
     : `<p class="report-label">${de ? 'Ausgewählte Dokumente: nicht verfügbar.' : 'Selected filings: unavailable.'}</p>`;
@@ -313,9 +319,6 @@ function reportBody(r, lang, market = '', uploadFilingUrl = '') {
             : de
               ? 'Der Grund ist in diesem älteren Bericht nicht dokumentiert.'
               : 'The reason is not recorded in this legacy report.',
-    overallScoreMarkup = score !== null
-      ? `<p class="report-score"><strong>${de ? 'Vorläufiger Bias-Gesamtscore dieses Berichts' : 'Overall bias score for this report (preliminary)'}: ${score}/100.</strong> ${de ? 'Er gilt nur für das geprüfte Material, nicht für das gesamte Unternehmen.' : 'It applies only to reviewed material, not the company as a whole.'}</p>`
-      : `<p class="report-score"><strong>${de ? 'Bias-Score dieses Berichts nicht verfügbar.' : 'Bias score unavailable for this report.'}</strong> ${scoreUnavailableReason}</p>`,
     reviewWarning = p.reviewMethod === 'manual'
       ? de
         ? 'Die manuelle Prüfung kann Bias übersehen oder Offenlegungen falsch einordnen.'
@@ -325,10 +328,8 @@ function reportBody(r, lang, market = '', uploadFilingUrl = '') {
         : 'Automated review may miss bias or misinterpret disclosures.',
     scoreMarkup =
       score !== null
-        ? `<p class="report-score"><strong>${de ? 'Vorläufiger Bias-Score für das erfasste Material' : 'Preliminary bias score for covered material'}: ${score}/100.</strong> ${de ? '100 bedeutet am wenigsten erkannten Bias, 0 am meisten. ' : '100 means least detected bias; 0 means most. '}${reviewWarning} ${de ? 'Der Score gilt nur für das erfasste Material; er bestätigt weder Richtigkeit noch Vollständigkeit der Unterlagen, ist kein unternehmensweiter Score und keine Anlageberatung.' : "This score applies only to covered material; it does not verify the filings' accuracy or completeness, is not a company-wide score, and is not investment advice."}</p>`
-         : `<p class="report-score">${de ? 'Bias-Score nicht verfügbar' : 'Bias score unavailable'}: ${
-             scoreUnavailableReason
-            }</p>`;
+         ? `<p class="report-score"><strong>${de ? 'Vorläufiger Bias-Score für das erfasste Material' : 'Preliminary bias score for covered material'}: ${score}/100.</strong> ${de ? '100 bedeutet am wenigsten erkannten Bias, 0 am meisten. ' : '100 means least detected bias; 0 means most. '}${reviewWarning} ${de ? 'Der Score gilt nur für das erfasste Material; er bestätigt weder Richtigkeit noch Vollständigkeit der Unterlagen, ist kein unternehmensweiter Score und keine Anlageberatung.' : "This score applies only to covered material; it does not verify the filings' accuracy or completeness, is not a company-wide score, and is not investment advice."}</p>`
+         : `<p class="report-score"><strong>${de ? 'Bias-Score dieses Berichts nicht verfügbar.' : 'Bias score unavailable for this report.'}</strong> ${scoreUnavailableReason}</p>`;
   const illustrativeSentiment = hasIllustrativeSentiment(p);
   const sentimentCopy = {
       title: de ? 'Sentiment der Textstellen' : 'Passage sentiment',
@@ -421,22 +422,24 @@ function reportBody(r, lang, market = '', uploadFilingUrl = '') {
         x.periods ?? '',
       ]),
     ),
-    summaryHtml =
-      summary
+    summaryHtml = summary
         .map(
           (x) =>
             `${paragraphs(x.text, whatText)}${renderEvidence(x.evidence)}`,
         )
-        .join('') ||
-      `<p>${de ? 'Zusammenfassung nicht verfügbar.' : 'Summary unavailable.'}</p>`,
+        .join(''),
     changeHtml =
       changes
         .map((x) => {
-          const delta =
-            x.delta !== undefined && x.delta !== null && x.delta !== ''
-              ? `<p>${de ? 'Absolute Änderung' : 'Absolute change'}: ${esc(x.delta)} ${/^(%|percent|prozent)$/i.test(x.unit || '') ? (de ? 'Prozentpunkte' : 'percentage points') : esc(x.unit || '')}${x.periods ? ` (${esc(x.periods)})` : ''}</p>`
-              : '';
-          return `${paragraphs(x.text, whatText)}${delta}${renderEvidence(x.evidence)}`;
+          const narrative = paragraphs(x.text, whatText),
+            excerpts = renderEvidence(x.evidence);
+          if (x.delta == null || x.delta === '') return `${narrative}${excerpts}`;
+          const unit = /^(%|percent|prozent)$/i.test(x.unit || '')
+            ? (de ? 'Prozentpunkte' : 'percentage points') : esc(x.unit);
+          const periods = x.before != null && x.after != null && x.beforePeriod && x.afterPeriod
+            ? `<dl class="report-periods"><div><dt>${de ? 'Früher' : 'Prior'} · ${esc(x.beforePeriod)}</dt><dd>${esc(x.before)} ${esc(x.unit)}</dd></div><div><dt>${de ? 'Aktuell' : 'Current'} · ${esc(x.afterPeriod)}</dt><dd>${esc(x.after)} ${esc(x.unit)}</dd></div></dl>`
+            : (x.periods ? `<p class="muted">${esc(x.periods)}</p>` : '');
+          return `<div class="report-card"><p class="muted">${de ? 'Änderung zum Vergleichszeitraum' : 'Change from prior period'}</p><p class="report-value">${Number(x.delta) > 0 && !String(x.delta).startsWith('+') ? '+' : ''}${esc(x.delta)} <span>${unit}</span></p>${periods}${narrative}${excerpts}</div>`;
         })
         .join('') ||
       `<p>${de ? 'Keine validierten vergleichbaren Änderungen verfügbar.' : 'No validated comparable changes available.'}</p>`,
@@ -453,7 +456,7 @@ function reportBody(r, lang, market = '', uploadFilingUrl = '') {
                 : de
                   ? 'Möglicher Anlass zur Sorge'
                   : 'Potential concern';
-            return `<article id="finding-${i}"><h3>${text(f.title) || (de ? 'Befund' : 'Finding')}</h3><p>${label}</p>${paragraphs(f.explanation, findingText)}${paragraphs(f.uncertainty, findingText)}${f.language !== undefined || f.steering !== undefined || f.importance !== undefined ? `<p>${de ? 'Bewertungen (Sprache / Lenkung / finanzielle Bedeutung)' : 'Ratings (language / steering / financial importance)'}: ${esc(f.language ?? '—')} / ${esc(f.steering ?? '—')} / ${esc(f.importance ?? '—')}</p>` : ''}${renderEvidence(f.evidence, `finding-${i}`)}</article>`;
+            return `<article id="finding-${i}"><h4>${text(f.title) || (de ? 'Befund' : 'Finding')}</h4><p class="report-tag">${label}</p>${paragraphs(f.explanation, findingText)}${paragraphs(f.uncertainty, findingText)}${f.language !== undefined || f.steering !== undefined || f.importance !== undefined ? `<p>${de ? 'Bewertungen (Sprache / Lenkung / finanzielle Bedeutung)' : 'Ratings (language / steering / financial importance)'}: ${esc(f.language ?? '—')} / ${esc(f.steering ?? '—')} / ${esc(f.importance ?? '—')}</p>` : ''}${renderEvidence(f.evidence, `finding-${i}`)}</article>`;
           })
           .join('')
       : `<p>${de ? 'Keine validierten Befunde. Dies belegt keine Neutralität.' : 'No validated findings. This does not establish neutrality.'}</p>`;
@@ -473,37 +476,24 @@ function reportBody(r, lang, market = '', uploadFilingUrl = '') {
         x.period ?? '',
       ]),
     ),
-    unavailable = [],
-    riskHtml = Object.entries(categories)
-      .map(([category, label]) => {
-        const entries = risks.filter((x) => x.category === category);
-        if (!entries.length) {
-          unavailable.push(label);
-          return '';
-        }
-        const entryText = new Set();
-        return `<article class="report-risk-category"><h3>${label}</h3>${entries
-          .map((x) => {
-            const values = [
-              [de ? 'Wert' : 'Value', x.value],
-              [de ? 'Einheit' : 'Unit', x.unit],
-              [de ? 'Zeitraum' : 'Period', x.period],
-            ].filter(([, value]) => value !== undefined && value !== null && value !== '');
-            const labeledValues = values.length
-              ? `<p>${values.map(([label, value]) => `${label}: ${esc(localized(value))}`).join(' · ')}</p>`
-              : '';
-            return `${paragraphs(x.text, entryText)}${labeledValues}${paragraphs(x.definition, entryText)}${renderEvidence(x.evidence, 'financial-risk')}`;
-          })
-          .join('')}</article>`;
-      })
+    availableRisks = risks.filter((risk) => Object.hasOwn(categories, risk.category)),
+    unavailable = Object.entries(categories)
+      .filter(([category]) => !availableRisks.some((risk) => risk.category === category))
+      .map(([, label]) => label),
+    riskHtml = availableRisks
+      .map((risk) => `<li class="report-card"><p class="muted">${categories[risk.category]}</p>${risk.value != null && risk.value !== '' ? `<p class="report-value">${esc(localized(risk.value))} <span>${esc(localized(risk.unit))}</span></p>` : ''}${risk.period ? `<p class="muted">${de ? 'Zeitraum' : 'Period'}: ${esc(risk.period)}</p>` : ''}${paragraphs(risk.text, new Set())}${localized(risk.definition) ? `<details><summary>${de ? 'Definition' : 'Definition'}</summary><p>${text(risk.definition)}</p></details>` : ''}${renderEvidence(risk.evidence, 'financial-risk')}</li>`)
       .join('');
   const unavailableHtml = unavailable.length
-    ? `<p class="report-unavailable">${de ? 'Nicht verfügbare Kategorien' : 'Unavailable categories'}: ${unavailable.join('; ')}.</p>`
+    ? `<details><summary>${de ? 'Bereiche ohne bestätigte Kennzahlen' : 'Areas without verified figures'}</summary><p>${unavailable.join(' · ')}</p></details>`
     : '';
-  return `<div class="report-fragment">${metadata}${status}${overallScoreMarkup}${selected}<p class="report-coverage">${esc(coverageText)}</p>${p.limits ? `<p class="muted">${text(p.limits)}</p>` : ''}${r.error ? `<p>${esc(r.error)}</p>` : ''}${uploadControls}
-  <section id="what-changed" aria-labelledby="what-changed-title"><h2 id="what-changed-title">${de ? 'Was hat sich geändert?' : 'What changed'}</h2>${summaryHtml}${changeHtml}</section>
-   <section id="bias-review" aria-labelledby="bias-review-title"><h2 id="bias-review-title">${de ? 'Bias-Prüfung' : 'Bias review'}</h2>${scoreMarkup}${passageSentiment}<p><a href="https://github.com/423F26/project1/blob/main/docs/BIAS.md#score-design">${de ? 'Formel und Beispiele' : 'Scoring formula and examples'}</a></p>${findingHtml}</section>
-  <section id="financial-risk" aria-labelledby="financial-risk-title"><h2 id="financial-risk-title">${de ? 'Finanzielles Risikoprofil' : 'Financial risk profile'}</h2>${riskHtml}${unavailableHtml}</section></div>`;
+  const primary = filings.find((f) => f.role === 'primary');
+  const ownership = market === 'US' && /^(?:FORM )?[345](?:\/A)?$/i.test(primary?.formType || '');
+  const created = String(r.created_at || '').slice(0, 10);
+  return `<div class="report-fragment">${reportHero(filings)}<div class="report-layout"><div class="report-results">
+     <section id="bias-review" aria-labelledby="bias-review-title"><h3 id="bias-review-title">${de ? 'Bias-Prüfung' : 'Bias review'}</h3>${scoreMarkup}${r.error ? `<p>${esc(r.error)}</p>` : ''}${uploadControls}${passageSentiment}<p><a href="https://github.com/423F26/project1/blob/main/docs/BIAS.md#score-design">${de ? 'Formel und Beispiele' : 'Scoring formula and examples'}</a></p>${findingHtml}</section>
+     <section id="what-changed" aria-labelledby="what-changed-title"><h3 id="what-changed-title">${ownership ? (de ? 'Gemeldete Beteiligungen' : 'Reported ownership') : (de ? 'Zahlen im Überblick' : 'Key figures')}</h3>${ownership ? `${summaryHtml || `<p>${de ? 'Keine belegten Auszüge.' : 'No sourced excerpts.'}</p>`}${changes.length ? changeHtml : ''}` : `${changeHtml}${summaryHtml}`}</section>
+     <section id="financial-risk" aria-labelledby="financial-risk-title"><h3 id="financial-risk-title">${de ? 'Finanzielle Kennzahlen' : 'Financial measures'}</h3>${riskHtml ? `<ul class="report-cards">${riskHtml}</ul>` : `<p>${de ? 'Keine validierten Kennzahlen verfügbar.' : 'No validated financial measures are available.'}</p>`}${unavailableHtml}</section>
+    </div><aside class="report-context"><h2>${de ? 'Einreichungen und Abdeckung' : 'Filings and coverage'}</h2>${selected}<p class="report-coverage">${esc(coverageText)}</p>${created ? `<p class="report-meta">${de ? 'Erstellt' : 'Created'}: ${esc(created)}</p>` : ''}${p.limits ? `<details><summary>${de ? 'Grenzen der Prüfung' : 'Review limits'}</summary><p>${text(p.limits)}</p></details>` : ''}</aside></div></div>`;
 }
 function preliminaryScore(payload) {
   return payload?.version !== 1 && payload?.version !== '1' &&
@@ -625,19 +615,21 @@ async function handleCompanyRequest({
         : '';
       const report = selectedReport
         ? reportBody(selectedReport, lang, c.market, failedFilingId ? catalog.filing(failedFilingId)?.url : '')
-        : `<p>${de ? 'Noch kein gespeicherter Bericht. Ein Bias-Score ist erst nach einem Bericht verfügbar.' : 'No saved report yet. A bias score is unavailable until a report has been run.'}</p>`,
+         : `<p>${de ? 'Noch kein gespeicherter Bericht.' : 'No saved report yet.'}</p>`,
         contextOptions = [...available.values()].map((f) =>
           `<li><label><input type="checkbox" name="context" value="${f.id}"${selection.additionalIds.includes(f.id) ? ' checked' : ''}> ${esc(f.form_type)} · ${esc(f.title)} · ${esc(f.report_date || f.filed_at || '—')}</label></li>`,
         ).join('');
-      const usIdentity = c.market === 'US'
-        ? [c.ticker, /^\d{10}$/.test(c.identity) ? `CIK ${c.identity}` : ''].filter(Boolean).map(esc).join(' · ')
-        : '';
-      const body = `<h1>${esc(c.name)}</h1><p class="muted">${c.market === 'US' ? `${de ? 'Vereinigte Staaten' : 'United States'}${usIdentity ? ` · ${usIdentity}` : ''}` : de ? 'Deutschland' : 'Germany'}</p>${report}${history}<section><h2>${de ? 'Bericht manuell starten' : 'Run report manually'}</h2><div class="controls"><label>${de ? 'Hauptdokument' : 'Primary filing'}<select id="primary"><option value="">${de ? 'Auswählen' : 'Choose filing'}</option>${opts(selection.primaryId)}</select></label><label>${de ? 'Vergleich bestätigen oder weglassen' : 'Confirm or omit prior filing'}<select id="prior"${selection.primaryId ? '' : ' disabled'}><option value="">${de ? 'Kein Vergleich' : 'No comparison'}</option>${opts(selection.priorId)}</select></label></div><p>${de ? 'Wählen Sie das Hauptdokument und optional einen Vergleichszeitraum. Ein passender früherer Bericht kann vorgeschlagen werden.' : 'Choose a primary filing and optionally a prior period for comparison. A matching earlier filing may be suggested.'}</p><fieldset><legend>${de ? 'Optionale Kontextdokumente' : 'Optional context filings'}</legend><ul class="company-filings">${contextOptions}</ul></fieldset><div class="report-actions"><button id="run" class="primary-action">${de ? 'Auswahl bestätigen und Bericht starten' : 'Confirm selection and run report'}</button></div><p id="status" role="status"></p><a id="new-report-link" hidden>${de ? 'Bericht öffnen' : 'Open report'}</a></section>`;
+       const companyDetails = c.market === 'US'
+         ? [c.ticker, /^\d{10}$/.test(c.identity) ? `CIK ${c.identity}` : '', de ? 'Vereinigte Staaten' : 'United States'].filter(Boolean).map(esc).join(' · ')
+         : de ? 'Deutschland' : 'Germany';
+       const demo = c.id.startsWith('us-local-') || c.identity.startsWith('local-fictional:');
+       const body = `<h1>${esc(c.name)}</h1><p class="muted">${companyDetails}</p>${report}${history}<section class="report-setup" aria-labelledby="setup-heading"><h2 id="setup-heading">${de ? 'Bericht erstellen' : 'Create report'}</h2><form id="report-form">
+       <div class="controls"><label>${de ? 'Hauptdokument' : 'Primary filing'}<select id="primary" required><option value="">${de ? 'Auswählen' : 'Choose filing'}</option>${opts(selection.primaryId)}</select></label><label>${de ? 'Vergleich (optional)' : 'Comparison (optional)'}<select id="prior"${selection.primaryId ? '' : ' disabled'}><option value="">${de ? 'Kein Vergleich' : 'No comparison'}</option>${opts(selection.priorId)}</select></label></div><p id="comparison-status" class="muted" role="status"></p>
+       ${contextOptions ? `<details${selection.additionalIds.length ? ' open' : ''}><summary>${de ? 'Kontextdokumente (optional)' : 'Context filings (optional)'}</summary><ul class="company-filings" role="list">${contextOptions}</ul></details>` : `<p>${de ? 'Keine Einreichungen gespeichert.' : 'No saved filings.'}</p>`}
+       <div class="report-actions"><button id="run" class="primary-action"${demo || !available.size ? ' disabled' : ''} type="submit">${de ? 'Bericht starten' : 'Run report'}</button></div></form><p id="status" role="status" tabindex="-1"></p><a id="new-report-link" hidden>${de ? 'Bericht öffnen' : 'Open report'}</a></section>`;
       const p = page(
         c.name,
-        c.id.startsWith('us-local-') || c.identity.startsWith('local-fictional:')
-          ? body.replace('<button id="run" class="primary-action">', '<button id="run" class="primary-action" disabled>')
-          : body,
+         body,
         { lang, id: c.id, selection, reportId: selectedReport?.id, reportStatus: selectedReport?.status, labels: Object.fromEntries(Object.entries(states).map(([key, labels]) => [key, labels[de ? 1 : 0]])) },
         companyScript,
       );
@@ -738,7 +730,7 @@ async function handleCompanyRequest({
         });
         return send(
           200,
-          `<!doctype html><meta charset="utf-8"><style>body{background:#fff;color:#000;font:16px/1.5 Arial}table{border-collapse:collapse}td,th{padding:4px}mark{background:#BFD8ED;color:#000}</style>${content}`,
+          `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{background:#fff;color:#000;font:16px/1.5 Arial}pre{white-space:pre-wrap;overflow-wrap:anywhere}table{border-collapse:collapse}td,th{padding:4px}mark{background:#ddd;color:#000;text-decoration:underline}</style>${content}`,
           {
             'content-type': 'text/html; charset=utf-8',
             'content-security-policy':
@@ -801,19 +793,23 @@ async function handleCompanyRequest({
         e.anchor === url.searchParams.get('anchor') &&
         e.evidenceKey === url.searchParams.get('evidence')))
         return send(410, 'Evidence not found in this source.\n');
+      const reportLink = r ? `/companies/${f.company_id}?report=${r.id}&amp;lang=${lang}` : '';
+      const savedSource = `/documents/${f.id}/source${requestedHash ? `?report=${r.id}&amp;sourceHash=${requestedHash}` : ''}`;
+      const sources = (Array.isArray(provenance.documents) ? provenance.documents : [])
+        .filter((u) => typeof u === 'string' && u.startsWith('https://') && u !== f.url);
       const p = page(
         f.title,
-        `<h1>${esc(f.title)}</h1><p><a href="/companies/${f.company_id}?lang=${lang}">${de ? 'Zum Unternehmen' : 'Company page'}</a> · <a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${de ? 'Original (neuer Tab)' : 'Original (new tab)'}</a></p><p>${stateText(provenance.retrieval, lang)}</p>${provenance.upload ? `<p>${de ? 'Vom Nutzer bereitgestellt; Zuordnung nicht unabhängig geprüft.' : 'User-supplied original; publication match not independently verified.'} ${esc(provenance.upload.filename)} · SHA-256: ${esc(provenance.upload.sha256)}</p>` : ''}${(
-          provenance.documents || []
-        )
-          .filter((u) => typeof u === 'string' && u.startsWith('https://'))
-          .map(
-            (u) =>
-              `<p><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${de ? 'Abgerufene Originalquelle (neuer Tab)' : 'Retrieved original source (new tab)'}</a></p>`,
-          )
-          .join(
-            '',
-          )}<div class="document-layout"><div id="viewer" role="region" aria-label="${de ? 'Dokument' : 'Document'}" tabindex="0"></div><aside><h2>${de ? 'Belege und Erläuterungen' : 'Evidence and explanations'}</h2><p id="status" role="status"></p>${matchedEntries.map((e, i) => `<article><button data-evidence="${i}">${esc(e.reference || e.anchor)}</button><blockquote>${esc(e.quote)}</blockquote><p>${esc(e.explanation)}</p><a href="/companies/${f.company_id}?report=${r.id}&amp;lang=${lang}#${e.target}">${de ? 'Zum Befund' : 'Back to finding'}</a></article>`).join('')}</aside></div>`,
+        `<p><a href="${reportLink || `/companies/${f.company_id}?lang=${lang}`}">${reportLink ? (de ? 'Zum Bericht' : 'Back to report') : (de ? 'Zum Unternehmen' : 'Company page')}</a></p>
+        <h1>${esc(f.title)}</h1><p class="document-links">
+        <a href="${savedSource}" target="_blank" rel="noopener noreferrer">${de ? 'Gespeichertes Dokument (neuer Tab)' : 'Saved document (new tab)'}</a>
+        <a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${de ? 'Original (neuer Tab)' : 'Original (new tab)'}</a>
+        ${matchedEntries.length ? `<a href="#evidence">${de ? 'Zu den Belegen' : 'Skip to evidence'}</a>` : ''}</p>
+        ${provenance.upload || sources.length ? `<details><summary>${de ? 'Quelldetails' : 'Source details'}</summary>
+        ${provenance.upload ? `<p>${de ? 'Upload; Zuordnung nicht unabhängig geprüft.' : 'Uploaded file; match not independently verified.'} ${esc(provenance.upload.filename)} · SHA-256: ${esc(provenance.upload.sha256)}</p>` : ''}
+        ${sources.map((u, i) => `<p><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${de ? 'Abgerufene Quelle' : 'Retrieved source'} ${i + 1} (${de ? 'neuer Tab' : 'new tab'})</a></p>`).join('')}</details>` : ''}
+        <p id="status" role="status"></p>
+        <div class="document-layout${matchedEntries.length ? '' : ' document-only'}"><div id="viewer" role="region" aria-label="${de ? 'Dokument' : 'Document'}" tabindex="0"></div>
+        ${matchedEntries.length ? `<aside aria-labelledby="evidence"><h2 id="evidence" tabindex="-1">${de ? 'Belege' : 'Evidence'}</h2>${matchedEntries.map((e, i) => `<article><button type="button" data-evidence="${i}">${de ? 'Textstelle anzeigen' : 'Show passage'} · ${esc(e.reference || e.anchor)}</button><blockquote>${esc(e.quote)}</blockquote>${e.explanation ? `<p>${esc(e.explanation)}</p>` : ''}<a href="${reportLink}#${e.target}">${de ? 'Zur Berichtsstelle' : 'Back to report section'}</a></article>`).join('')}</aside>` : ''}</div>`,
         { lang, kind: d.kind, id: f.id, anchors, entries: matchedEntries, reportId: r?.id || '', sourceHash: requestedHash || '' },
         readFileSync(join(__dirname, '../public/viewer.js'), 'utf8'),
       );
@@ -829,4 +825,4 @@ async function handleCompanyRequest({
     });
   }
 }
-module.exports = { handleCompanyRequest, reportBody };
+module.exports = { handleCompanyRequest, page, reportBody, stateText };

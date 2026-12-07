@@ -291,7 +291,7 @@ test('company/report APIs validate input, preserve manual execution and isolate 
     const partial = await req(server, selected);
     assert.match(partial.body, /2 of 3 passages reviewed/);
     assert.match(partial.body, /Preliminary bias score for covered material: 0\/100/);
-    assert.match(partial.body, /Value: 12 · Unit: USD/);
+    assert.match(partial.body, /class="report-value">12 <span>USD<\/span>/);
     assert.match(partial.body, /may miss bias or misinterpret disclosures/);
     const german = await req(server, selected + '&lang=de');
     assert.match(german.body, /2 von 3 Textabschnitten geprüft/);
@@ -307,7 +307,8 @@ test('company/report APIs validate input, preserve manual execution and isolate 
     );
     const viewer = await req(server, '/documents/' + f.id);
     assert.equal(viewer.status, 200);
-    assert.match(viewer.body, /Evidence and explanations/);
+    assert.match(viewer.body, /class="document-layout document-only"/);
+    assert.match(viewer.body, /aria-label="Document"/);
     assert.match(
       viewer.headers['content-security-policy'],
       /worker-src 'self'/,
@@ -372,7 +373,7 @@ test('primary filing selection survives pagination and status polling stays boun
       assert.equal(d.querySelector('[name=additional]'), null);
       assert.equal(d.getElementById('primary').value, primaryId);
       assert.equal(d.querySelector(`[name="context"][value="${contextId}"]`).checked, true);
-      assert.equal(d.getElementById('run').textContent, 'Confirm selection and run report');
+      assert.equal(d.getElementById('run').textContent, 'Run report');
       d.getElementById('run').click();
       await new Promise((resolve) => setImmediate(resolve));
       assert.deepEqual(submitted, { companyId: id, primaryId, priorId: '', additionalIds: [contextId] });
@@ -390,6 +391,57 @@ test('primary filing selection survives pagination and status polling stays boun
     assert.equal(status.filing_ids, undefined);
   } finally {
     s.close();
+  }
+});
+
+test('cached German search results retain filing IDs for selected handoff', async () => {
+  const store = openAnalysisStore(':memory:');
+  try {
+    const saved = store.catalog.saveSearch({
+      market: 'DE',
+      filings: [{
+        company: 'Beispiel GmbH',
+        title: 'Jahresabschluss',
+        information: 'Jahresabschluss 2025',
+        date: '2026-03-01',
+        url: 'https://www.unternehmensregister.de/de/publication/2025',
+      }],
+    });
+    let offline = false;
+    const server = createServer({
+      tls: {},
+      allowedHosts: new Set(['localhost']),
+      rateLimit: 100,
+      html: readFileSync(require.resolve('../public/index.html'), 'utf8'),
+      analysisStore: store,
+      fetcher: async (url) => {
+        if (offline) throw Error('Register offline');
+        return url.endsWith('/api/search-token')
+          ? new Response(JSON.stringify({ token: 'test', expiresAt: Date.now() + 60_000 }))
+          : new Response('<table></table>');
+      },
+    });
+
+    const response = await req(
+      server,
+      '/api/company-filings?market=DE&company=Beispiel%20GmbH',
+    );
+    assert.equal(response.status, 200);
+    const result = JSON.parse(response.body);
+    assert.equal(result.cachedOnly, undefined);
+    assert.equal(result.filings[0].filingId, saved.filings[0].filingId);
+    offline = true;
+    const cachedResponse = await req(
+      server,
+      '/api/company-filings?market=DE&company=Beispiel%20GmbH',
+    );
+    assert.equal(cachedResponse.status, 200);
+    const cached = JSON.parse(cachedResponse.body);
+    assert.equal(cached.cachedOnly, true);
+    assert.equal(cached.filings[0].filingId, saved.filings[0].filingId);
+    assert.equal(cached.filings[0].companyId, saved.filings[0].companyId);
+  } finally {
+    store.close();
   }
 });
 

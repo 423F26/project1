@@ -54,15 +54,15 @@ test("switches both languages without requests or losing company, type, source o
   assert.equal(d.getElementById("company-label").textContent, "Company name or EUID");
   assert.equal(d.getElementById("year-label").textContent, "Reporting year");
   assert.equal(d.getElementById("company-search-submit").textContent, "Find filings");
-  assert.equal(d.getElementById("us-company").placeholder, "e.g., Siemens AG");
+  assert.equal(d.getElementById("us-company").placeholder, "");
   assert.equal(w.localStorage.getItem("pageLanguage"), "en");
   assert.equal(selector.getAttribute("aria-label"), "Language");
   selector.value = "en";
   selector.dispatchEvent(new w.Event("change"));
-  assert.equal(d.getElementById("us-company").placeholder, "e.g., Siemens AG");
+  assert.equal(d.getElementById("us-company").placeholder, "");
   selector.value = "de";
   selector.dispatchEvent(new w.Event("change"));
-  assert.equal(d.getElementById("us-company").placeholder, "z. B. Siemens AG");
+  assert.equal(d.getElementById("us-company").placeholder, "");
   d.querySelector('input[name="market"][value="US"]').click();
   d.getElementById("filing-type").value = "quarterly";
   selector.value = "en";
@@ -78,7 +78,7 @@ test("restores saved language and supports storage denial", (t) => {
   assert.equal(w.document.documentElement.lang, "de");
   assert.equal(
     w.document.querySelector(".search-heading").textContent,
-    "Unternehmensberichte finden",
+    "Berichte finden",
   );
   const privatePage = page(t, null, true);
   privatePage.document.getElementById("language-select").value = "de";
@@ -179,20 +179,20 @@ test("selected and cached search results link to the bilingual company setup wit
   form.dispatchEvent(new w.Event("submit", { bubbles: true, cancelable: true }));
   await new Promise((resolve) => w.setTimeout(resolve, 0));
 
-  const group = w.document.querySelector('.search-result-company[data-company-key="US:0000000001"]');
+  const group = w.document.querySelector('.search-result-company[data-company-key="us-0000000001"]');
   group.querySelector(".company-toggle").click();
   group.querySelector(".filing-selection-button").click();
   let handoff = group.querySelector(".company-page-link");
   assert.equal(handoff.textContent, "Use selected filings");
   let state = JSON.parse(new URL(handoff.href).searchParams.get("state"));
   assert.deepEqual(state, { primaryId: filing.filingId, priorId: "", additionalIds: [] });
-  const emptyGroup = w.document.querySelector('.search-result-company[data-company-key="US:0000000002"]');
+  const emptyGroup = w.document.querySelector('.search-result-company[data-company-key="us-0000000002"]');
   assert.equal(emptyGroup.querySelector(".company-page-link").href, "https://localhost/companies/us-0000000002?lang=en");
 
   const language = w.document.getElementById("language-select");
   language.value = "de";
   language.dispatchEvent(new w.Event("change"));
-  const germanGroup = w.document.querySelector('.search-result-company[data-company-key="US:0000000001"]');
+  const germanGroup = w.document.querySelector('.search-result-company[data-company-key="us-0000000001"]');
   handoff = germanGroup.querySelector(".company-page-link");
   assert.equal(handoff.textContent, "Ausgewählte Berichte übernehmen");
   state = JSON.parse(new URL(handoff.href).searchParams.get("state"));
@@ -204,7 +204,8 @@ test("selected and cached search results link to the bilingual company setup wit
   w.document.querySelector('input[name="market"][value="DE"]').click();
   form.dispatchEvent(new w.Event("submit", { bubbles: true, cancelable: true }));
   await new Promise((resolve) => w.setTimeout(resolve, 0));
-  const deMarketGroup = w.document.querySelector('.search-result-company[data-company-key="DE:Beispiel GmbH"]');
+  assert.equal(w.document.getElementById("selection-count").textContent, "0 ausgewählt");
+  const deMarketGroup = w.document.querySelector(`.search-result-company[data-company-key="DE:de-${"b".repeat(64)}"]`);
   deMarketGroup.querySelector(".company-toggle").click();
   deMarketGroup.querySelector(".filing-selection-button").click();
   handoff = deMarketGroup.querySelector(".company-page-link");
@@ -216,7 +217,7 @@ test("selected and cached search results link to the bilingual company setup wit
   });
   language.value = "en";
   language.dispatchEvent(new w.Event("change"));
-  const englishGroup = w.document.querySelector('.search-result-company[data-company-key="DE:Beispiel GmbH"]');
+  const englishGroup = w.document.querySelector(`.search-result-company[data-company-key="DE:de-${"b".repeat(64)}"]`);
   assert.equal(englishGroup.querySelector(".company-page-link").textContent, "Use selected filings");
   assert.equal(new URL(englishGroup.querySelector(".company-page-link").href).searchParams.get("lang"), "en");
   assert.equal(calls.length, 2);

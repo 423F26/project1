@@ -1324,6 +1324,22 @@ class ReportTests(unittest.TestCase):
         self.assertIn("Traceback (most recent call last)", "\n".join(captured.output))
         self.assertIn("private assessment detail", "\n".join(captured.output))
 
+    def test_assessment_rejects_non_string_report_ids_without_type_error(self):
+        db = report_db()
+        self.addCleanup(db.close)
+        db.execute(
+            "UPDATE report_runs SET pipeline_version=2,payload=? WHERE id='run'",
+            (json.dumps({"version": 2, "summary": [], "findings": []}),),
+        )
+
+        def invalid_assessment(_instruction, _content):
+            return {"overview": B("Saved partial review synthesis"), "concerns": [
+                {"text": B("Concern"), "reports": [{}]},
+            ]}
+
+        with self.assertRaisesRegex(ValueError, "Assessment cites unavailable report"):
+            worker.assessment(db, "company", invalid_assessment, current="run")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -22,17 +22,41 @@ test('company report shows an overall report score or a clear unavailable reason
     coverage: { reviewed: 2, total: 4, complete: false },
     filings: [{ id: 'a'.repeat(64), title: 'Filing', role: 'primary', source: { sha256: 'b'.repeat(64) } }],
     summary: [], changes: [], findings: [], risks: [],
+    limits: { en: 'The report covers the selected passages.', de: 'Der Bericht umfasst die ausgewählten Textstellen.' },
     scoreGate: 'preliminary',
     score: 73,
   };
   for (const [language, scoreText, unavailableText, failureText] of [
-    ['en', 'Overall bias score for this report (preliminary): 73/100.', 'Bias score unavailable for this report.', 'Required retrieval, extraction, translation, or sentiment classification failed before bias review.'],
-    ['de', 'Vorläufiger Bias-Gesamtscore dieses Berichts: 73/100.', 'Bias-Score dieses Berichts nicht verfügbar.', 'Der Abruf, die Extraktion, die erforderliche Übersetzung oder die Sentimentklassifizierung ist vor der Bias-Prüfung fehlgeschlagen.'],
+    ['en', 'Preliminary bias score for covered material: 73/100.', 'Bias score unavailable for this report.', 'Required retrieval, extraction, translation, or sentiment classification failed before bias review.'],
+    ['de', 'Vorläufiger Bias-Score für das erfasste Material: 73/100.', 'Bias-Score dieses Berichts nicht verfügbar.', 'Der Abruf, die Extraktion, die erforderliche Übersetzung oder die Sentimentklassifizierung ist vor der Bias-Prüfung fehlgeschlagen.'],
   ]) {
     const available = reportBody({ status: 'partial', payload: base }, language, 'US');
     assert.ok(available.includes(scoreText));
-    assert.ok(available.indexOf(scoreText) < available.indexOf('Selected filings') ||
-      available.indexOf(scoreText) < available.indexOf('Ausgewählte Dokumente'));
+    assert.ok(available.includes(language === 'de'
+      ? 'Abdeckung: 2 von 4 Textabschnitten geprüft.'
+      : 'Coverage: 2 of 4 passages reviewed.'));
+    assert.ok(available.includes(language === 'de'
+      ? 'keine Anlageberatung'
+      : 'not investment advice'));
+    const biasStart = available.indexOf('<section id="bias-review"'),
+      figuresStart = available.indexOf('<section id="what-changed"'),
+      measuresStart = available.indexOf('<section id="financial-risk"'),
+      contextStart = available.indexOf('<aside class="report-context">'),
+      contextEnd = available.indexOf('</aside>', contextStart),
+      context = available.slice(contextStart, contextEnd),
+      coverageText = language === 'de'
+        ? 'Abdeckung: 2 von 4 Textabschnitten geprüft.'
+        : 'Coverage: 2 of 4 passages reviewed.';
+    assert.ok(available.includes(language === 'de' ? 'Bericht zur Einreichung' : 'Filing report'));
+    assert.ok(context.includes(coverageText));
+    assert.ok(context.includes(language === 'de' ? 'Hauptdokument' : 'Primary filing'));
+    assert.ok(context.includes(language === 'de' ? 'Grenzen der Prüfung' : 'Review limits'));
+    assert.ok(
+      biasStart < available.indexOf(scoreText) &&
+        available.indexOf(scoreText) < figuresStart &&
+        figuresStart < measuresStart &&
+        measuresStart < contextStart,
+    );
     const unavailable = reportBody({
       status: 'unavailable',
       payload: {
@@ -392,9 +416,9 @@ test('company pages embed the latest report, select an annual comparison, and re
     });
 
     const emptyReport = await request(server, `/companies/${sparseId}?lang=en`);
-    assert.match(emptyReport.body, /A bias score is unavailable until a report has been run/);
+    assert.match(emptyReport.body, /No saved report yet/);
     const emptyReportDe = await request(server, `/companies/${sparseId}?lang=de`);
-    assert.match(emptyReportDe.body, /Ein Bias-Score ist erst nach einem Bericht verfügbar/);
+    assert.match(emptyReportDe.body, /Noch kein gespeicherter Bericht/);
     const page = await request(server, `/companies/${id}`);
     assert.equal(page.status, 200);
     assert.match(page.body, /Revenue increased\./);
@@ -403,6 +427,8 @@ test('company pages embed the latest report, select an annual comparison, and re
     assert.match(page.body, new RegExp(`<option value="${primary.id}"[^>]* selected>`));
     assert.match(page.body, new RegExp(`<option value="${prior.id}"[^>]* selected>`));
     assert.match(page.body, /Saved reports|Gespeicherte Berichte/);
+    assert.match(page.body, /class="report-setup"/);
+    assert.match(page.body, /Filing report/);
     assert.doesNotMatch(page.body, /Company report<\/h1>/);
     const pendingPage = await request(server, `/companies/${id}?report=${pending.id}`);
     assert.doesNotMatch(pendingPage.body, /Revenue basis/);

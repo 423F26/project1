@@ -1,10 +1,13 @@
 const primary = document.getElementById('primary');
 const prior = document.getElementById('prior');
 const status = document.getElementById('status');
+const comparisonStatus = document.getElementById('comparison-status');
 const resultLink = document.getElementById('new-report-link');
+const runButton = document.getElementById('run');
 const de = pageData.lang === 'de';
 
 function showLoading(message) {
+  if (status.classList.contains('is-loading') && status.textContent === message) return;
   const bar = document.createElement('span');
   bar.className = 'loading-bar';
   bar.setAttribute('aria-hidden', 'true');
@@ -22,11 +25,12 @@ function collectSelection() {
   };
 }
 
-function reportPageUrl(id) {
+function reportPageUrl(id, selection = collectSelection()) {
   const target = new URL(location.href);
   target.searchParams.set('report', id);
   target.searchParams.set('lang', pageData.lang);
-  target.searchParams.set('state', JSON.stringify(collectSelection()));
+  target.searchParams.set('state', JSON.stringify(selection));
+  if (id !== pageData.reportId) target.hash = '';
   return target;
 }
 
@@ -73,7 +77,7 @@ primary.addEventListener('change', async () => {
   prior.value = '';
   updatePriorOptions();
   updateContextOptions();
-  status.textContent = '';
+  comparisonStatus.textContent = '';
   if (!primaryId) return;
   try {
     const response = await fetch(`/api/company-filings/${primaryId}/prior`);
@@ -93,6 +97,7 @@ primary.addEventListener('change', async () => {
       candidate.filed_at.slice(0, 10) >= primaryDate ||
       candidate.form_type !== primaryOption.dataset.formType ||
       !candidate.report_date ||
+      !primaryOption.dataset.reportDate ||
       candidate.report_date >= primaryOption.dataset.reportDate
     )
       return;
@@ -108,9 +113,10 @@ primary.addEventListener('change', async () => {
     }
     prior.value = candidate.id;
     updateContextOptions();
+    comparisonStatus.textContent = de ? 'Vergleich vorgeschlagen.' : 'Comparison suggested.';
   } catch {
     if (request === suggestionRequest)
-      status.textContent = de
+      comparisonStatus.textContent = de
         ? 'Vergleich nicht verfügbar.'
         : 'Comparison unavailable.';
   }
@@ -118,18 +124,33 @@ primary.addEventListener('change', async () => {
 // A user-selected comparison takes precedence over a pending automatic proposal.
 prior.addEventListener('change', () => {
   suggestionRequest += 1;
+  comparisonStatus.textContent = '';
   updateContextOptions();
 });
 
+let runningReport = false;
 async function startReport(button, uploadIds = null) {
-  if (resultLink) resultLink.hidden = true;
-  status.classList.remove('is-loading');
+  if (runningReport || !primary.reportValidity()) return;
+  runningReport = true;
+  suggestionRequest += 1;
+  const selection = collectSelection();
+  const runWasDisabled = runButton.disabled;
+  const finish = () => {
+    runningReport = false;
+    runButton.disabled = runWasDisabled;
+    if (!uploadIds) return;
+    button.disabled = !button.closest('form').querySelector('#confirm-staged-upload').checked;
+  };
+  resultLink.hidden = true;
+  showLoading(de ? 'Bericht wird gestartet …' : 'Starting report…');
+  status.focus();
   button.disabled = true;
+  runButton.disabled = true;
   try {
     const response = await fetch('/api/report-runs', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ companyId: pageData.id, ...collectSelection(), ...(uploadIds ? { failedRunId: pageData.reportId, uploadIds } : {}) }),
+      body: JSON.stringify({ companyId: pageData.id, ...selection, ...(uploadIds ? { failedRunId: pageData.reportId, uploadIds } : {}) }),
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error);
@@ -144,6 +165,8 @@ async function startReport(button, uploadIds = null) {
     }
     if (pageData.reportId)
       history.replaceState(history.state, '', reportPageUrl(pageData.reportId));
+    resultLink.href = reportPageUrl(result.id, selection);
+    resultLink.hidden = false;
     showLoading(de ? 'Bericht wird erstellt …' : 'Building report…');
     const poll = async () => {
       try {
@@ -157,11 +180,9 @@ async function startReport(button, uploadIds = null) {
           window.setTimeout(poll, 15000);
           return;
         }
-        resultLink.href = reportPageUrl(result.id);
-        resultLink.hidden = false;
-        status.textContent = pageData.labels[run.status] || run.status;
+        status.textContent = `${pageData.labels[run.status] || run.status}${run.error ? ` — ${run.error}` : ''}`;
         status.classList.remove('is-loading');
-        button.disabled = false;
+        finish();
       } catch {
         showLoading(de
           ? 'Berichtsstatus kann nicht geladen werden. Erneuter Versuch …'
@@ -173,11 +194,14 @@ async function startReport(button, uploadIds = null) {
   } catch (error) {
     status.textContent = error.message || (de ? 'Bericht konnte nicht gestartet werden.' : 'Could not start the report.');
     status.classList.remove('is-loading');
-    button.disabled = false;
+    finish();
     if (uploadIds) button.closest('form').querySelector('#stage-upload').disabled = false;
   }
 }
-document.getElementById('run').addEventListener('click', (event) => startReport(event.currentTarget));
+document.getElementById('report-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!runButton.disabled) startReport(runButton);
+});
 document.getElementById('retry-uploaded-report')?.addEventListener('click', (event) => {
   const upload = pageData.stagedUpload;
   if (!upload || !document.getElementById('confirm-staged-upload').checked) return;

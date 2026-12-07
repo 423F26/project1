@@ -242,7 +242,7 @@ test('GLSB demo seed is idempotent, searchable in both markets, and serves persi
         assert.equal(page.status, 200);
         assert.match(page.body, new RegExp(`<html lang="${lang}">`));
         assert.match(page.body, /Saved reports|Gespeicherte Berichte/);
-        assert.match(page.body, /id="run" class="primary-action" disabled>/);
+        assert.match(page.body, /id="run" class="primary-action" disabled type="submit">/);
         const score = market === 'US' ? 40 : 60;
         assert.match(
           page.body,
@@ -260,7 +260,7 @@ test('GLSB demo seed is idempotent, searchable in both markets, and serves persi
         if (market === 'DE' && lang === 'de')
           assert.match(
             page.body,
-            /Wert: Zahlungsmittel 17; Verbindlichkeiten 10; Darlehen 19 · Einheit: Mio\. EUR/,
+            /class="report-value">Zahlungsmittel 17; Verbindlichkeiten 10; Darlehen 19 <span>Mio\. EUR<\/span>/,
           );
         assert.match(page.body, new RegExp(`/documents/[a-f0-9]{64}\\?report=[a-f0-9-]{36}&amp;sourceHash=[a-f0-9]{64}&amp;lang=${lang}`));
         if (market === 'US') assert.doesNotMatch(page.body, /CIK/);
@@ -272,7 +272,7 @@ test('GLSB demo seed is idempotent, searchable in both markets, and serves persi
       assert.equal(annualReview.status, 200);
       assert.ok(annualReview.body.includes(PROVENANCE));
       assert.match(annualReview.body, /Illustrative example/);
-      const exampleUrl = /Illustrative example.*?<blockquote><a href="([^"]+)"/s.exec(annualReview.body)[1]
+      const exampleUrl = /Illustrative example.*?<blockquote>.*?<\/blockquote><p class="muted"><a href="([^"]+)"/s.exec(annualReview.body)[1]
         .replaceAll('&amp;', '&');
       const exampleViewer = await request(server, exampleUrl);
       assert.equal(exampleViewer.status, 200);

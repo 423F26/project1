@@ -122,8 +122,8 @@ function renderFeed(items) {
     const labelHtml = translatedLabel
       ? `<span data-de="${escapeHtml(translatedLabel)}">${escapeHtml(label)}</span>`
       : escapeHtml(label);
-    const link = `<a href="${escapeHtml(item.link)}" target="_blank" rel="noopener noreferrer">${labelHtml}<span class="visually-hidden"> (opens in a new tab)</span></a>`;
-    return `<div class="filing-entry" data-link="${escapeHtml(item.link)}"><p class="filing-title">${link}</p><p class="filing-meta"><span><span data-de="Veröffentlicht">Published</span>: ${published} · <span data-de="Hinzugefügt">Added</span> <time datetime="${escapeHtml(item.first_fetched_at ?? '')}">${escapeHtml(fetchedAt)}</time></span></p></div>`;
+    const link = `<a href="${escapeHtml(item.link)}" target="_blank" rel="noopener noreferrer">${labelHtml}<span class="visually-hidden" data-de=" (neuer Tab)"> (opens in a new tab)</span></a>`;
+    return `<div class="filing-entry" data-link="${escapeHtml(item.link)}"><p class="filing-title">${link}</p><p class="filing-meta"><span><span data-de="Veröffentlicht">Published</span>: ${published}</span>${fetchedAt ? `<span><span data-de="Hinzugefügt">Added</span>: <time datetime="${escapeHtml(item.first_fetched_at)}">${escapeHtml(fetchedAt)}</time></span>` : ''}</p></div>`;
   };
   return groups.map((group) => {
     if (group.item) {
@@ -132,7 +132,7 @@ function renderFeed(items) {
         return `<article class="feed-item company-group" data-publisher="BaFin"><h3 class="company-heading">BaFin</h3>${filingEntry(item, item.title)}</article>`;
       const date = item.published_at ? `<time datetime="${escapeHtml(item.published_at)}">${escapeHtml(mountainDay(item.published_at))}</time>` : '';
       const heading = item.title;
-      return `<article class="feed-item" data-publisher="${escapeHtml(item.publisher)}"><div class="meta"><span class="publisher">${escapeHtml(item.publisher)}</span>${date}</div><h3><a href="${escapeHtml(item.link)}" target="_blank" rel="noopener noreferrer">${escapeHtml(heading)}<span class="visually-hidden"> (opens in a new tab)</span></a></h3></article>`;
+      return `<article class="feed-item" data-publisher="${escapeHtml(item.publisher)}"><div class="meta"><span class="publisher">${escapeHtml(item.publisher)}</span>${date}</div><h3><a href="${escapeHtml(item.link)}" target="_blank" rel="noopener noreferrer">${escapeHtml(heading)}<span class="visually-hidden" data-de=" (neuer Tab)"> (opens in a new tab)</span></a></h3></article>`;
     }
     return `<article class="feed-item company-group" data-publisher="SEC" data-company="${escapeHtml(group.company.toLocaleLowerCase())}"><h3 class="company-heading">${group.reference ? `<a href="/companies/${companyId('US',group.reference.cik)}">${escapeHtml(group.company)}</a>` : escapeHtml(group.company)}</h3>${filingEntry(group.filings[0])}${group.filings.length > 1 ? `<details class="more-filings"><summary><span data-de="${group.filings.length - 1} weitere Berichte anzeigen">Show ${group.filings.length - 1} more filings</span></summary><div class="filing-list">${group.filings.slice(1).map(filingEntry).join('')}</div></details>` : ''}</article>`;
   }).join('');
@@ -290,19 +290,27 @@ function createServer(options) {
       const job = options.analysisStore.get(analysisPage[1]);
       if (!job) return reply(response, 404, 'Analysis job not found.\n');
       const de = url.searchParams.get('lang') === 'de';
-      let output;
+      const lang = de ? 'de' : 'en';
+      let result;
       if (job.status === 'complete') {
         try {
-          output = JSON.stringify(readAnalysisResult(options.analysisDataDir, job.id), null, 2);
-        } catch { output = de ? 'Gespeichertes Analyseergebnis ist nicht verfügbar.' : 'Stored analysis result is unavailable.'; }
-      } else output = `${job.status}${job.error ? `: ${job.error}` : ''}`;
-      const title = de ? 'Analysedetails' : 'Analysis details';
-      const language = de ? 'de' : 'en';
-      const languageLabel = de ? 'Sprache' : 'Language';
-      const languageScript = `const s=document.getElementById('language-select');try{const saved=localStorage.getItem('pageLanguage'),query=new URLSearchParams(location.search);if(!query.has('lang')&&saved==='de'){query.set('lang','de');location.replace(location.pathname+'?'+query.toString()+location.hash)}else localStorage.setItem('pageLanguage','${language}')}catch{}s.addEventListener('change',()=>{const lang=s.value==='de'?'de':'en';try{localStorage.setItem('pageLanguage',lang)}catch{}const target=new URL(location.href);target.searchParams.set('lang',lang);location.assign(target.pathname+target.search+target.hash)});`;
-      const languageHash = createHash('sha256').update(languageScript).digest('base64');
-      const html = `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Zwicky | ${title}</title><style>body{margin:24px;background:#000;color:#eeeae3;font:16px/1.6 Arial,Helvetica,sans-serif}.page-header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:32px;padding-bottom:24px;border-bottom:1px solid #34373b}.brand{display:inline-flex;align-items:center;gap:10px;color:inherit;font:400 32px/1.2 Georgia,'Times New Roman',serif;text-decoration:none}.brand img{display:block;width:40px;height:40px;object-fit:contain}.language-picker{position:relative;display:inline-flex;align-items:center}.language-picker:after{position:absolute;right:16px;width:12px;height:8px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23eeeae3' stroke-width='1.5'/%3E%3C/svg%3E") center/contain no-repeat;content:'';pointer-events:none}.language-picker select{width:140px;min-height:44px;padding:8px 42px 8px 32px;appearance:none;border:1px solid #777;border-radius:22px;background:#000;color:#eeeae3;font:inherit;text-align:center;text-align-last:center}a:focus-visible,select:focus-visible{outline:2px solid #bfd8ed;outline-offset:4px}</style></head><body><a href="#main" style="color:#bfd8ed">${de ? 'Zum Inhalt' : 'Skip to content'}</a><header class="page-header"><a class="brand" href="/"><span>Zwicky</span><img src="/zwicky-magnifier.png" alt="" aria-hidden="true"></a><label class="language-picker"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">${languageLabel}</span><select id="language-select" aria-label="${languageLabel}"><option value="en"${language === 'en' ? ' selected' : ''}>English</option><option value="de"${language === 'de' ? ' selected' : ''}>Deutsch</option></select></label></header><main id="main" tabindex="-1"><h1>${title}</h1><h2>${escapeHtml(job.title)}</h2><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(output)}</pre></main><script>${languageScript}</script></body></html>`;
-      return reply(response, 200, html, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; script-src 'sha256-${languageHash}'; base-uri 'none'; frame-ancestors 'none'` });
+          result = readAnalysisResult(options.analysisDataDir, job.id);
+        } catch {}
+      }
+      const { page, stateText } = require('./company-pages');
+      const labels = de ? { positive: 'Positiv', negative: 'Negativ', neutral: 'Neutral' }
+        : { positive: 'Positive', negative: 'Negative', neutral: 'Neutral' };
+      const title = de ? 'Textstimmung' : 'Passage sentiment';
+      const passages = Array.isArray(result?.passages) ? result.passages : [];
+      const body = `<h1>${title}</h1><p>${escapeHtml(job.title)}</p>${result
+        ? `<p class="muted">${de ? 'Textstimmung ist kein Bias-Score.' : 'Sentiment is not a bias score.'}</p>
+          ${passages.map((passage, index) => `<article><h2>${de ? 'Textstelle' : 'Passage'} ${index + 1}</h2>${typeof passage?.sentiment?.label === 'string' && Object.hasOwn(labels, passage.sentiment.label) ? `<p class="report-tag">${labels[passage.sentiment.label]}</p>` : ''}
+          <blockquote${job.market === 'US' ? ' lang="en"' : ''}>${escapeHtml(passage?.original ?? '')}</blockquote>
+          ${passage?.translation ? `<details><summary>${de ? 'Englische Übersetzung' : 'English translation'}</summary><p lang="en">${escapeHtml(passage.translation)}</p></details>` : ''}</article>`).join('') || `<p>${de ? 'Keine Textstellen gespeichert.' : 'No saved passages.'}</p>`}
+          <p><a href="/api/analysis-jobs/${encodeURIComponent(job.id)}">${de ? 'Ergebnisdaten (JSON)' : 'Result data (JSON)'}</a></p>`
+        : `<p>${job.status === 'complete' ? (de ? 'Ergebnis nicht verfügbar.' : 'Result unavailable.') : stateText(job.status, lang)}${job.error ? ` — ${escapeHtml(job.error)}` : ''}</p>`}`;
+      const rendered = page(title, body, { lang });
+      return reply(response, 200, rendered.html, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': rendered.csp });
     }
     if (url.pathname === '/api/filings') {
       if (request.headers['transfer-encoding'] || (request.headers['content-length'] && request.headers['content-length'] !== '0')) return reply(response, 413, 'Request body not accepted.\n');
@@ -338,7 +346,7 @@ function createServer(options) {
             result.companies=result.companies.slice(0,5);
           } else {
             const ids=new Set(result.filings.map(f=>f.companyId));
-            for(const c of local.filter(c=>!ids.has(c.id)))result.filings.push(...catalog.company(c.id).filings.slice(0,1).map(f=>({company:c.name,companyId:c.id,title:f.title,date:f.filed_at,url:f.url,information:f.form_type})));
+            for(const c of local.filter(c=>!ids.has(c.id)))result.filings.push(...catalog.company(c.id).filings.slice(0,1).map(f=>({company:c.name,companyId:c.id,filingId:f.id,title:f.title,date:f.filed_at,url:f.url,information:f.form_type})));
           }
         }
         return reply(response, 200, JSON.stringify(result), { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
@@ -346,7 +354,7 @@ function createServer(options) {
         if (catalog && (!(error instanceof SearchError) || error.status !== 400)) {
           const cached = catalog.lookup(market, company.trim());
           if (cached.length) {
-            const result = market === 'US' ? {market, companies:cached.map(c => ({name:c.name,ticker:c.ticker,cik:c.identity,companyId:c.id,filings:[]}))} : {market,filings:cached.flatMap(c => catalog.company(c.id).filings.map(f => ({company:c.name,companyId:c.id,title:f.title,date:f.filed_at,url:f.url,information:f.form_type})))};
+            const result = market === 'US' ? {market, companies:cached.map(c => ({name:c.name,ticker:c.ticker,cik:c.identity,companyId:c.id,filings:[]}))} : {market,filings:cached.flatMap(c => catalog.company(c.id).filings.map(f => ({company:c.name,companyId:c.id,filingId:f.id,title:f.title,date:f.filed_at,url:f.url,information:f.form_type})))};
             return reply(response,200,JSON.stringify({...result,cachedOnly:true}),{'content-type':'application/json; charset=utf-8'});
           }
         }

@@ -21,22 +21,17 @@ function extractedPageText(anchors, page) {
   return text;
 }
 async function focusEvidence(e) {
-  tell(e.explanation || e.quote);
+  const de = pageData.lang === 'de';
   if (pageData.kind === 'pdf') {
     const anchor = pageData.anchors.find((a) => a.id === e.anchor);
     const n = anchor?.page;
     if (!n) {
-      tell(
-        (pageData.lang === 'de'
-          ? 'Exakte Seitenposition nicht verfügbar. '
-          : 'Exact page anchor unavailable. ') + (e.explanation || ''),
-      );
+      tell(de ? 'Seitenposition nicht verfügbar.' : 'Page location unavailable.');
       return;
     }
     await ensurePage(n);
     const section = document.getElementById('page-' + n);
-    if (section)
-      viewer.scrollTo({ top: section.offsetTop, behavior: 'smooth' });
+    if (section) viewer.scrollTop = section.offsetTop;
     const page = await pdf.getPage(n),
       viewport = page.getViewport({ scale: 1.2 }),
       content = await page.getTextContent();
@@ -45,12 +40,7 @@ async function focusEvidence(e) {
     const start = full.indexOf(normalize(e.quote));
     section?.querySelectorAll('.highlight').forEach((x) => x.remove());
     if (start < 0) {
-      tell(
-        (pageData.lang === 'de'
-          ? 'Passage auf dieser Seite; exakte Hervorhebung nicht verfügbar. '
-          : 'Passage is on this page; exact highlight unavailable. ') +
-          (e.explanation || ''),
-      );
+      tell(de ? `Seite ${n}. Genaue Hervorhebung nicht verfügbar.` : `Page ${n}. Exact highlight unavailable.`);
       return;
     }
     let offset = 0;
@@ -63,34 +53,26 @@ async function focusEvidence(e) {
           item.transform,
         );
         const h = Math.hypot(m[2], m[3]),
-          b = document.createElement('button');
+          b = document.createElement('span');
         b.className = 'highlight';
-        b.type = 'button';
-        b.setAttribute('aria-label', e.explanation || e.quote);
-        b.title = e.explanation || e.quote;
+        b.setAttribute('aria-hidden', 'true');
         Object.assign(b.style, {
           position: 'absolute',
           left: m[4] + 'px',
           top: m[5] - h + 'px',
           width: Math.max(item.width * viewport.scale, 5) + 'px',
           height: Math.max(h, 5) + 'px',
-          minHeight: '0',
-          padding: '0',
-          border: '0',
-          borderRadius: '0',
-          background: 'rgba(191,216,237,.5)',
-        });
-        b.addEventListener('click', () => {
-          tell(e.explanation || e.quote);
-          status.focus();
+          background: 'rgba(0,0,0,.15)',
+          boxShadow: 'inset 0 -2px #333',
         });
         section.querySelector('.page-image').append(b);
       }
       offset = end + 1;
     }
+    tell(de ? `Textstelle auf Seite ${n} markiert.` : `Passage highlighted on page ${n}.`);
   } else if (frame?.contentDocument) {
     const doc = frame.contentDocument;
-    doc.querySelectorAll('mark').forEach((m) => m.replaceWith(...m.childNodes));
+    doc.querySelectorAll('mark[data-zwicky-evidence]').forEach((m) => m.replaceWith(...m.childNodes));
     doc.body.normalize();
     const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT),
       nodes = [];
@@ -113,11 +95,7 @@ async function focusEvidence(e) {
     const needle = normalize(e.quote),
       index = chars.join('').indexOf(needle);
     if (index < 0) {
-      tell(
-        (pageData.lang === 'de'
-          ? 'Exakte Position nicht verfügbar. '
-          : 'Exact anchor unavailable. ') + (e.explanation || ''),
-      );
+      tell(de ? 'Genaue Position nicht verfügbar.' : 'Exact location unavailable.');
       return;
     }
     const begin = map[index],
@@ -130,18 +108,15 @@ async function focusEvidence(e) {
       range.setStart(x.node, a);
       range.setEnd(x.node, b);
       const mark = doc.createElement('mark');
+      mark.dataset.zwickyEvidence = '';
       range.surroundContents(mark);
-      mark.tabIndex = 0;
-      mark.addEventListener('click', () => tell(e.explanation || e.quote));
-      mark.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter') tell(e.explanation || e.quote);
-      });
     }
-    doc.querySelector('mark')?.scrollIntoView({ block: 'center' });
+    doc.querySelector('mark[data-zwicky-evidence]')?.scrollIntoView({ block: 'center' });
+    tell(de ? 'Textstelle markiert.' : 'Passage highlighted.');
   }
 }
 try {
-  status.tabIndex = -1;
+  tell(pageData.lang === 'de' ? 'Dokument wird geladen …' : 'Loading document…');
   if (pageData.kind === 'pdf') {
     const lib = await import('/viewer-assets/pdf.mjs');
     lib.GlobalWorkerOptions.workerSrc = '/viewer-assets/pdf.worker.mjs';
@@ -165,10 +140,7 @@ try {
         canvas.width = viewport.width;
         canvas.height = viewport.height;
         canvas.style.maxWidth = 'none';
-        canvas.setAttribute(
-          'aria-label',
-          (pageData.lang === 'de' ? 'Seite ' : 'Page ') + n,
-        );
+        canvas.setAttribute('aria-hidden', 'true');
         section.append(canvas);
         section.style.height = viewport.height + 'px';
         section.style.width = viewport.width + 'px';
@@ -213,8 +185,8 @@ try {
       const label = document.createElement('summary');
       label.textContent =
         (pageData.lang === 'de'
-          ? 'Extrahierter Text — Seite '
-          : 'Extracted text — page ') + n;
+          ? 'Text – Seite '
+          : 'Text – page ') + n;
       const content = document.createElement('pre');
       content.textContent =
         extractedPageText(pageData.anchors, n) ||
@@ -234,25 +206,30 @@ try {
       pageData.lang === 'de' ? 'Originaldokument' : 'Source document';
     frame.sandbox = 'allow-same-origin';
     frame.src = source;
-    viewer.append(frame);
-    await new Promise((resolve) =>
-      frame.addEventListener('load', resolve, { once: true }),
-    );
+    await new Promise((resolve) => {
+      frame.addEventListener('load', resolve, { once: true });
+      viewer.append(frame);
+    });
   }
   document
     .querySelectorAll('[data-evidence]')
     .forEach((button) =>
-      button.addEventListener('click', () =>
-        focusEvidence(pageData.entries[Number(button.dataset.evidence)]).catch(
-          (e) => tell(e.message),
-        ),
-      ),
+      button.addEventListener('click', async () => {
+        viewer.focus({ preventScroll: true });
+        viewer.scrollIntoView({ block: 'nearest' });
+        try {
+          await focusEvidence(pageData.entries[Number(button.dataset.evidence)]);
+        } catch {
+          tell(pageData.lang === 'de' ? 'Textstelle nicht verfügbar.' : 'Passage unavailable.');
+        }
+      }),
     );
   const entry = pageData.entries.find(
     (e) =>
       e.anchor === selected && (!selectedKey || e.evidenceKey === selectedKey),
   );
   if (entry) await focusEvidence(entry);
+  else tell('');
 } catch (e) {
   tell(
     (pageData.lang === 'de'

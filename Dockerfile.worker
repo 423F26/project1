@@ -48,6 +48,8 @@ with torch.inference_mode():
     translated = translator.generate(**translation_tokenizer("Der Umsatz ist gestiegen.", return_tensors="pt"), max_new_tokens=64)
 assert translation_tokenizer.decode(translated[0], skip_special_tokens=True).strip()
 PY
+# The runtime user needs to read the model snapshots and their local metadata.
+RUN chmod -R a+rX /opt/models
 FROM worker-base AS model-build
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends git cmake build-essential ca-certificates && rm -rf /var/lib/apt/lists/*

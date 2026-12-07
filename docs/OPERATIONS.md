@@ -6,24 +6,24 @@ This guide covers the hosted app, local development, deployment, and data recove
 
 ### Find filings
 
-- **Recent Filings** shows items first discovered in the rolling past 24 hours, with Published and Added times displayed in U.S. Mountain time. SEC entries are grouped by company; BaFin and ECB notices keep their publisher titles. Filters and pagination use the same time window. Older saved feed items are retained but are not shown in the home feed.
-- **Find company filings** searches U.S. SEC filings or publications in Germany’s official Unternehmensregister. Search saves returned metadata but does not download documents or enqueue work. It is a bounded publisher search, not a complete archive: up to five SEC companies with eight recent filings each, or 30 German results on the first page.
+- **Recent Filings** shows items first discovered in the rolling past 24 hours. SEC and BaFin entries show Published and, when available, Added times in U.S. Mountain time; ECB notices show their publisher and Published date. SEC entries are grouped by company. Filters and pagination use the same time window. Older saved feed items are retained but are not shown in the home feed.
+- **Find company filings** searches U.S. SEC filings or publications in Germany’s official Unternehmensregister. Search saves returned metadata but does not download documents or enqueue work. It is a bounded publisher search, not a complete archive: up to five SEC companies with eight recent filings each, or up to 30 official-register results on the first page, with matching cached records also eligible to appear.
 - Search results stay on the results page. Selecting filings hands them to the company page; only an explicit run there enqueues analysis. Searching, opening a page, and changing language never enqueue work.
 
 ### Run a report
 
 Zwicky has one local report workflow and one `report_runs` queue:
 
-1. Select filings in search and continue to the company page. Choose a primary filing and confirm, replace, or omit a suggested earlier filing. A suggestion appears only when saved filing and period details support comparison.
+1. Select filings in search and continue to the company page. The first selected filing remains primary and other selected filings remain context; search does not choose a comparison. Without an incoming selection, the page defaults to the latest eligible annual filing, falling back to interim, and may preselect an earlier same-form comparison when dates support it. Changing the primary may suggest an earlier comparison.
 2. Explicitly start the run on the company page. For every English source, the worker retrieves and extracts before classifying with local FinBERT. For every German source, it retrieves and extracts, translates locally de→en with pinned OPUS-MT, then classifies with FinBERT.
 3. Every selected source must pass retrieval, extraction, any required translation, and classification before Gemma starts. If any source fails an upstream stage, the entire run is unavailable with a diagnostic; Gemma does not run and no score or company assessment is saved.
 4. FinBERT’s sentiment label and positive, negative, and neutral probabilities are included in Gemma’s actual candidate, reconciliation, and comparison context as annotations. They are never bias-judgment or score inputs. Sentiment is not a separate result or workflow.
 
-Reports contain **What changed**, **Bias review**, and **Financial risk profile**, with linked source evidence. The company page opens its latest saved result by default and lists report history below it. A new run leaves the displayed result in place until the reader opens the new result. Where cached metadata supports it, report setup preselects a recent annual or interim filing and an earlier comparable filing.
+Company pages show the latest saved report inline, with **Bias review** first, then sourced figures or the specialized ownership view for SEC Forms 3, 4, and 5 and amendments, followed by **Financial measures**. Filing coverage and limits appear in the adjacent filing-context card; source evidence expands inline. Report history and manual setup follow the open report. A new run leaves the displayed result in place until the reader opens the new result.
 
 **Automated reports remain partial.** The worker does not certify full-document and table review. Eligible reports show a preliminary bias score for reviewed material only, with an accuracy disclaimer. Automatic review can miss bias or misinterpret disclosures. A successful run or an empty finding list does not prove neutrality or model quality. Reports are not investment advice. The preloaded GLSB demo displays six static manual reviews covering every section of the supplied short fictional documents, without external figure verification or score calibration.
 
-Each company-page report starts with its overall report-level bias score when eligible, or a clear unavailable notice and reason. A preliminary score applies only to reviewed material and is never a company-wide rating. The report also shows which documents were retrieved, how many passages were processed, and which financial risk indicators lack validated evidence. See the [score formula and examples](BIAS.md#score-design).
+The Bias review opens with the overall report-level score when eligible, or a clear unavailable notice and reason. A preliminary score applies only to reviewed material and is never a company-wide rating. The filing-context card shows selected documents, processed-passage coverage, and review limits; the measures section identifies areas without validated figures. See the [score formula and examples](BIAS.md#score-design).
 
 ### German document fallback
 
