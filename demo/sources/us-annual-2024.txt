@@ -54,3 +54,6 @@ Ending shareholders' equity: 42 million USD
 
 Notes
 The 25 million USD debt balance is due under a fictional revolving facility; no maturity within twelve months is assumed in this example. The 18 million USD receivable balance is presented net of the fictional expected-credit-loss allowance. No amount is represented as a market quotation or regulator filing.
+
+Management commentary
+"The only financing cash outflow was 2 million USD of shareholder distributions."

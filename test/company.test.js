@@ -336,7 +336,9 @@ test('primary filing selection survives pagination and status polling stays boun
     };
     s.catalog.saveSearch({ market: 'US', companies: [company] });
     const id = companyId('US', cik),
-      primaryId = s.catalog.company(id).filings[0].id;
+      cachedFilings = s.catalog.company(id).filings,
+      primaryId = cachedFilings[0].id,
+      contextId = cachedFilings[1].id;
     const server = createServer({
       tls: {},
       allowedHosts: new Set(['localhost']),
@@ -353,7 +355,7 @@ test('primary filing selection survives pagination and status polling stays boun
     assert.equal(cached.cachedOnly, true);
     assert.equal(cached.companies[0].companyId, id);
 
-    const state = encodeURIComponent(JSON.stringify({ primaryId, priorId: '', additionalIds: [] }));
+    const state = encodeURIComponent(JSON.stringify({ primaryId, priorId: '', additionalIds: [contextId] }));
     const response = await req(server, `/companies/${id}?offset=20&state=${state}`);
     const dom = new JSDOM(response.body, {
       url: `https://localhost/companies/${id}?offset=20&state=${state}`,
@@ -369,10 +371,11 @@ test('primary filing selection survives pagination and status polling stays boun
       const d = dom.window.document;
       assert.equal(d.querySelector('[name=additional]'), null);
       assert.equal(d.getElementById('primary').value, primaryId);
+      assert.equal(d.querySelector(`[name="context"][value="${contextId}"]`).checked, true);
       assert.equal(d.getElementById('run').textContent, 'Confirm selection and run report');
       d.getElementById('run').click();
       await new Promise((resolve) => setImmediate(resolve));
-      assert.deepEqual(submitted, { companyId: id, primaryId, priorId: '', additionalIds: [] });
+      assert.deepEqual(submitted, { companyId: id, primaryId, priorId: '', additionalIds: [contextId] });
       assert.equal(s.catalog.company(id).reports.length, 0);
     } finally {
       dom.window.close();
@@ -525,29 +528,22 @@ test('legacy job links reflect current jobs without overwriting cached filing me
     store.catalog.saveSearch(result);
     const id = companyId('US', cik),
       before = store.catalog.company(id).filings[0];
-    const job = store.enqueue([
-      {
-        market: 'US',
-        cik,
-        accession: before.accession,
-        url: before.url,
-        title: 'Legacy job title',
-        formType: '10-K',
-      },
-    ])[0];
+    const jobId = '00000000-0000-4000-8000-000000000001';
+    db.prepare(`INSERT INTO analysis_jobs
+      (id,source_key,market,filing_url,cik,accession,title,form_type,status,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,'10-K','queued','2026-01-01','2026-01-01')`)
+      .run(jobId, 'legacy:company-test', 'US', before.url, cik, before.accession, 'Legacy job title');
     let current = store.catalog.company(id).filings[0];
-    assert.equal(current.job_id, job.id);
+    assert.equal(current.job_id, jobId);
     assert.equal(current.analysis_status, 'queued');
     assert.equal(current.title, before.title);
     assert.equal(current.filed_at, before.filed_at);
-    db.prepare("UPDATE analysis_jobs SET status='complete' WHERE id=?").run(
-      job.id,
-    );
+    db.prepare("UPDATE analysis_jobs SET status='complete' WHERE id=?").run(jobId);
     assert.equal(
       store.catalog.company(id).filings[0].analysis_status,
       'complete',
     );
-    db.prepare('DELETE FROM analysis_jobs WHERE id=?').run(job.id);
+    db.prepare('DELETE FROM analysis_jobs WHERE id=?').run(jobId);
     assert.equal(store.catalog.company(id).filings[0].job_id, null);
   } finally {
     db.close();

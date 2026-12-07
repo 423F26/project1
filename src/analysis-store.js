@@ -4,7 +4,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { randomUUID } = require('node:crypto');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
-const { companyStore } = require('./company-store');
+const { companyStore, REPORT_UPLOAD_TTL_MS } = require('./company-store');
 
 const ACCESSION = /^\d{10}-\d{2}-\d{6}$/;
 const CIK = /^\d{10}$/;
@@ -50,54 +50,74 @@ function openAnalysisStore(path) {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;');
   db.exec(readFileSync(join(__dirname, 'analysis-schema.sql'), 'utf8'));
-  if (!db.prepare('PRAGMA table_info(company_filings)').all().some(c=>c.name==='source_description')) db.exec("ALTER TABLE company_filings ADD COLUMN source_description TEXT NOT NULL DEFAULT ''");
+  if (!db.prepare('PRAGMA table_info(company_filings)').all().some(c => c.name === 'source_description')) db.exec("ALTER TABLE company_filings ADD COLUMN source_description TEXT NOT NULL DEFAULT ''");
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if (!db.prepare('PRAGMA table_info(report_runs)').all().some((column) => column.name === 'pipeline_version')) {
+      db.exec('ALTER TABLE report_runs ADD COLUMN pipeline_version INTEGER NOT NULL DEFAULT 1');
+    }
+    if (!db.prepare('PRAGMA table_info(report_runs)').all().some((column) => column.name === 'upload_ids')) {
+      db.exec("ALTER TABLE report_runs ADD COLUMN upload_ids TEXT NOT NULL DEFAULT '{}'");
+    }
+    if (db.prepare('PRAGMA user_version').get().user_version < 2) {
+      const now = new Date().toISOString();
+      db.prepare(`UPDATE report_runs SET status='unavailable',stage='superseded',error='Legacy report run cancelled during pipeline migration.',payload=NULL,artifact_bytes=0,completed_at=?
+        WHERE pipeline_version=1 AND status IN ('queued','running')`).run(now);
+      db.prepare(`UPDATE analysis_jobs SET status='unavailable',error='Standalone analysis was retired during pipeline migration.',updated_at=?,completed_at=?
+        WHERE status IN ('queued','fetching','extracting','translating','classifying')`).run(now, now);
+      db.exec('DELETE FROM company_assessments; PRAGMA user_version=2');
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    db.close();
+    throw error;
+  }
   const catalog = companyStore(db, normalizeFilings);
   catalog.backfill();
   return {
     catalog,
-    enqueue(filings) {
-      const normalized = normalizeFilings(filings);
-      db.exec('BEGIN IMMEDIATE');
-      try {
-        const insert = db.prepare(`INSERT INTO analysis_jobs
-          (id, source_key, market, filing_url, cik, accession, title, form_type, status, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)
-          ON CONFLICT(source_key) DO UPDATE SET
-            status='queued', error='', result_path='', artifact_bytes=0, completed_at='', created_at=excluded.created_at, updated_at=excluded.updated_at
-          WHERE analysis_jobs.status IN ('failed','unavailable')`);
-        const find = db.prepare('SELECT id, market, title, status FROM analysis_jobs WHERE source_key=?');
-        const timestamp = new Date().toISOString();
-        for (const item of normalized) insert.run(item.id, item.sourceKey, item.market, item.url, item.cik, item.accession, item.title, item.formType, timestamp, timestamp);
-        const jobs = normalized.map((item) => find.get(item.sourceKey));
-        catalog.backfill();
-        db.exec('COMMIT');
-        return jobs;
-      } catch (error) { db.exec('ROLLBACK'); throw error; }
-    },
     get(id) {
       if (!UUID.test(id)) return undefined;
       return db.prepare(`SELECT id, market, title, filing_url, status, error, result_path, created_at, updated_at, completed_at
         FROM analysis_jobs WHERE id=?`).get(id);
     },
     storageBytes() {
-      return db.prepare('SELECT (SELECT COALESCE(SUM(artifact_bytes),0) FROM analysis_jobs)+(SELECT COALESCE(SUM(artifact_bytes),0) FROM library_documents)+(SELECT COALESCE(SUM(artifact_bytes),0) FROM report_runs)+(SELECT COALESCE(SUM(length(CAST(payload AS BLOB))),0) FROM company_assessments) AS bytes').get().bytes;
+      return db.prepare('SELECT (SELECT COALESCE(SUM(artifact_bytes),0) FROM analysis_jobs)+(SELECT COALESCE(SUM(artifact_bytes),0) FROM library_documents)+(SELECT COALESCE(SUM(artifact_bytes),0) FROM report_runs)+(SELECT COALESCE(SUM(length(CAST(payload AS BLOB))),0) FROM company_assessments)+(SELECT COALESCE(SUM(size),0) FROM report_uploads) AS bytes').get().bytes;
     },
-    enqueueUpload(originalId, { id, filename, contentType, language, sha256, size }) {
-      const original = this.get(originalId);
-      if (!original || original.market !== 'DE' || !['unavailable', 'failed'].includes(original.status)) throw new Error('Upload requires an unavailable German publication.');
+    assertReportUploadAllowed(failedRunId, filingId) {
+      return catalog.assertReportUploadAllowed(failedRunId, filingId);
+    },
+    stageReportUpload(failedRunId, filingId, { id, filename, contentType, language, sha256, size }) {
       if (!UUID.test(id) || typeof filename !== 'string' || !filename || filename.length > 120 || /[\u0000-\u001f\u007f/\\]/.test(filename) ||
           !['application/pdf', 'text/html', 'application/xml', 'text/plain'].includes(contentType) || !['en', 'de'].includes(language) ||
           !/^[a-f0-9]{64}$/.test(sha256) || !Number.isSafeInteger(size) || size < 1 || size > MAX_UPLOAD) throw new Error('Invalid document upload.');
-      const now = new Date().toISOString();
       db.exec('BEGIN IMMEDIATE');
       try {
-        if (this.storageBytes() + size > MAX_STORAGE) throw new Error('Analysis storage is full.');
-        db.prepare(`INSERT INTO analysis_jobs (id, source_key, market, filing_url, title, status, artifact_bytes, created_at, updated_at)
-          VALUES (?, ?, 'DE', ?, ?, 'queued', ?, ?, ?)`).run(id, `UPLOAD:${id}`, original.filing_url, original.title, size, now, now);
-        db.prepare('INSERT INTO analysis_uploads (job_id, filename, content_type, language, sha256) VALUES (?, ?, ?, ?, ?)')
-          .run(id, filename, contentType, language, sha256);
+        catalog.assertReportUploadAllowed(failedRunId, filingId);
+        if (this.storageBytes() + size > MAX_STORAGE) throw Object.assign(new Error('Analysis storage is full.'), { status: 507 });
+        db.prepare(`INSERT INTO report_uploads(id,failed_run_id,filing_id,filename,content_type,language,sha256,size,created_at)
+          VALUES(?,?,?,?,?,?,?,?,?)`).run(id, failedRunId, filingId, filename, contentType, language, sha256, size, new Date().toISOString());
         db.exec('COMMIT');
-        return this.get(id);
+        return { uploadId: id };
+      } catch (error) { db.exec('ROLLBACK'); throw error; }
+    },
+    reportUpload(id) {
+      return UUID.test(id) ? db.prepare('SELECT * FROM report_uploads WHERE id=?').get(id) || null : null;
+    },
+    cleanupReportUploads(removeFile = () => {}) {
+      const cutoff = new Date(Date.now() - REPORT_UPLOAD_TTL_MS).toISOString();
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const expired = db.prepare(`SELECT u.id FROM report_uploads u LEFT JOIN report_runs r ON r.id=u.run_id
+          WHERE (u.run_id IS NULL AND u.created_at<?) OR (u.run_id IS NOT NULL AND (r.id IS NULL OR r.status NOT IN ('queued','running')))`).all(cutoff).map((row) => row.id);
+        const removeRow = db.prepare('DELETE FROM report_uploads WHERE id=?');
+        for (const id of expired) {
+          removeFile(id);
+          removeRow.run(id);
+        }
+        db.exec('COMMIT');
+        return expired;
       } catch (error) { db.exec('ROLLBACK'); throw error; }
     },
     getMany(ids) {

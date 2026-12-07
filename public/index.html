@@ -111,24 +111,11 @@
     .result-filings a:hover { color: var(--accent); }
     .filing-selection-button { flex: 0 0 auto; min-height: 32px; margin-left: auto; padding: 3px 10px; border-radius: 6px; font-size: 13px; }
     .filing-selection-button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
-    .selection-toolbar, .analysis-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-    .selection-toolbar { padding: 18px 0 6px; }
-    .selection-toolbar[hidden], .analysis-footer[hidden] { display: none; }
+    .selection-toolbar { display: flex; align-items: center; gap: 16px; padding: 18px 0 6px; }
+    .selection-toolbar[hidden] { display: none; }
     .selection-title { font-weight: 500; }
     .selection-count { color: var(--muted); font-size: 13px; }
-      .analysis-footer { margin-top: 12px; padding: 16px 0 24px; border-top: 1px solid var(--separator); }
-    .analysis-status { min-width: 0; margin-right: auto; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
-    .analysis-status a { color: var(--accent); overflow-wrap: anywhere; }
-    .document-upload { margin-top: 12px; font-size: 14px; }
-    .document-upload summary { min-height: 44px; cursor: pointer; text-decoration: underline; }
-    .document-upload label { display: block; margin-top: 8px; }
-    .document-upload input[type="file"] { max-width: 100%; min-height: 44px; }
-    .document-upload select { min-height: 44px; font: inherit; }
-    .document-upload button { margin-top: 8px; }
-    .document-upload button:disabled { opacity: .55; cursor: not-allowed; }
-    .company-analyze-button { border-color: var(--accent); background: var(--accent); color: #000; font-weight: 500; }
-    .company-analyze-button:hover:not(:disabled) { background: #c6e0fa; }
-    .company-analyze-button:disabled { opacity: .55; cursor: default; }
+    .company-page-link { display: inline-block; margin: 4px 12px 4px 0; }
     @media (max-width: 760px) {
       body { padding: 24px; }
       h1 { font-size: 34px; }
@@ -146,11 +133,9 @@
       .company-field { grid-column: auto; }
       .search-field input { font-size: 16px; }
       .search-actions button { width: 100%; }
-      .selection-toolbar, .analysis-footer { align-items: flex-start; flex-wrap: wrap; }
+      .selection-toolbar { align-items: flex-start; flex-wrap: wrap; }
       .company-result-header { align-items: flex-start; }
       .company-result-actions { justify-content: flex-end; flex-wrap: wrap; gap: 8px 12px; }
-      .analysis-status { flex-basis: 100%; }
-      .company-analyze-button { width: 100%; }
       .feed-pagination { gap: 4px; flex-wrap: wrap; }
       article { display: block; }
       .meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-bottom: 10px; }
@@ -194,7 +179,7 @@
     <div class="results-header"><h2 id="results-heading" data-de="Suchergebnisse">Search results</h2><button id="back-to-feed" type="button" data-de="Aktuelle Berichte">Recent Filings</button></div>
     <p id="search-status" class="search-status" aria-live="polite"></p>
     <div id="selection-toolbar" class="selection-toolbar" hidden>
-      <div><p class="selection-title" data-de="Berichte zur Analyse auswählen">Select filings to analyze</p><p id="selection-count" class="selection-count" aria-live="polite"></p></div>
+      <div><p class="selection-title" data-de="Berichte für den Unternehmensbericht auswählen">Select filings for the company report</p><p id="selection-count" class="selection-count" aria-live="polite"></p></div>
     </div>
     <div id="search-results"></div>
   </section>
@@ -224,10 +209,6 @@
     );
     let lastSearchResult = null;
     const selectedFilingKeys = new Set();
-    const analysisStatusByGroup = new Map();
-    const analysisUploadFiles = new Map();
-    const activeAnalysisRuns = new Map();
-    let analysisPolling = false;
     function showLanguage(language) {
       const viewState = lastSearchResult === null ? null : {
         resultsHidden: document.getElementById('company-results').hidden,
@@ -254,9 +235,6 @@
             toggle.setAttribute('aria-expanded', 'true');
             content.hidden = false;
           }
-          const footer = company.querySelector('.analysis-footer');
-          const analysisStatus = company.querySelector('.analysis-status');
-          if (footer && analysisStatus && analysisStatusByGroup.has(footer.dataset.analysisKey)) renderAnalysisStatus(footer.dataset.analysisKey, analysisStatus);
         }
         document.getElementById('company-results').hidden = viewState.resultsHidden;
         document.querySelector('.feed').hidden = viewState.feedHidden;
@@ -313,8 +291,8 @@
     const selectionToolbar = document.getElementById('selection-toolbar');
     const selectionCount = document.getElementById('selection-count');
     const searchCopy = {
-      en: { loading: 'Searching selected market…', noCompanies: 'No matching company found in this market.', noFilings: 'No filings match the selected type and reporting year.', noFilingsCompany: 'No matching filings for this company.', noGermanFilings: 'No matching publications were found in the German register.', filed: 'Filed', period: 'Reporting period', cik: 'CIK', ticker: 'Ticker', recent: 'Recent Filings', showMore: 'Show more', showLess: 'Show less', select: 'Select', selected: 'Selected', selectAll: 'Select all', deselectAll: 'Deselect all', selectedCount: count => `${count} selected`, analyze: 'Analyze selected', analysisQueued: count => `Queued ${count} ${count === 1 ? 'filing' : 'filings'} for local analysis.`, analysisRunning: count => `Local analysis is running for ${count} ${count === 1 ? 'filing' : 'filings'}.`, analysisComplete: count => `Local analysis complete for ${count} ${count === 1 ? 'filing' : 'filings'}.`, analysisUnavailable: count => `Analysis is unavailable for ${count} ${count === 1 ? 'filing' : 'filings'}.`, analysisFailed: count => `Analysis failed for ${count} ${count === 1 ? 'filing' : 'filings'}.`, filingAction: (action, title) => `${action} filing: ${title}`, foundUs: (companies, filings) => `Found ${companies} ${companies === 1 ? 'company' : 'companies'} and ${filings} ${filings === 1 ? 'filing' : 'filings'}.`, foundGerman: count => `Found ${count} ${count === 1 ? 'publication' : 'publications'}.`, usCount: count => `${count} ${count === 1 ? 'filing' : 'filings'}`, deCount: count => `${count} ${count === 1 ? 'publication' : 'publications'}`, error: 'Could not search filings. Please try again.' },
-      de: { loading: 'Suche im ausgewählten Markt…', noCompanies: 'In diesem Markt wurde kein passendes Unternehmen gefunden.', noFilings: 'Keine Berichte für die ausgewählte Berichtsart und das Berichtsjahr gefunden.', noFilingsCompany: 'Für dieses Unternehmen wurden keine passenden Berichte gefunden.', noGermanFilings: 'Im deutschen Register wurden keine passenden Veröffentlichungen gefunden.', filed: 'Eingereicht', period: 'Berichtszeitraum', cik: 'CIK', ticker: 'Ticker', recent: 'Aktuelle Berichte', showMore: 'Mehr anzeigen', showLess: 'Weniger anzeigen', select: 'Auswählen', selected: 'Ausgewählt', selectAll: 'Alle auswählen', deselectAll: 'Auswahl aufheben', selectedCount: count => `${count} ausgewählt`, analyze: 'Ausgewählte analysieren', analysisQueued: count => `${count} ${count === 1 ? 'Bericht' : 'Berichte'} zur lokalen Analyse vorgemerkt.`, analysisRunning: count => `Lokale Analyse für ${count} ${count === 1 ? 'Bericht' : 'Berichte'} läuft.`, analysisComplete: count => `Lokale Analyse für ${count} ${count === 1 ? 'Bericht' : 'Berichte'} abgeschlossen.`, analysisUnavailable: count => `Analyse für ${count} ${count === 1 ? 'Bericht' : 'Berichte'} nicht verfügbar.`, analysisFailed: count => `Analyse für ${count} ${count === 1 ? 'Bericht' : 'Berichte'} fehlgeschlagen.`, filingAction: (action, title) => `${action === 'Auswählen' ? 'Bericht auswählen' : 'Auswahl aufheben für Bericht'}: ${title}`, foundUs: (companies, filings) => `${companies} Unternehmen und ${filings} ${filings === 1 ? 'Bericht' : 'Berichte'} gefunden.`, foundGerman: count => `${count} ${count === 1 ? 'Veröffentlichung' : 'Veröffentlichungen'} gefunden.`, usCount: count => `${count} ${count === 1 ? 'Bericht' : 'Berichte'}`, deCount: count => `${count} ${count === 1 ? 'Veröffentlichung' : 'Veröffentlichungen'}`, error: 'Berichte konnten nicht gesucht werden. Bitte erneut versuchen.' }
+      en: { loading: 'Searching selected market…', noCompanies: 'No matching company found in this market.', noFilings: 'No filings match the selected type and reporting year.', noFilingsCompany: 'No matching filings for this company.', noGermanFilings: 'No matching publications were found in the German register.', filed: 'Filed', period: 'Reporting period', cik: 'CIK', ticker: 'Ticker', recent: 'Recent Filings', showMore: 'Show more', showLess: 'Show less', select: 'Select', selected: 'Selected', selectAll: 'Select all', deselectAll: 'Deselect all', selectedCount: count => `${count} selected`, companyPage: 'Open company report setup', selectedCompanyPage: 'Use selected filings', filingAction: (action, title) => `${action} filing: ${title}`, foundUs: (companies, filings) => `Found ${companies} ${companies === 1 ? 'company' : 'companies'} and ${filings} ${filings === 1 ? 'filing' : 'filings'}.`, foundGerman: count => `Found ${count} ${count === 1 ? 'publication' : 'publications'}.`, usCount: count => `${count} ${count === 1 ? 'filing' : 'filings'}`, deCount: count => `${count} ${count === 1 ? 'publication' : 'publications'}`, error: 'Could not search filings. Please try again.' },
+      de: { loading: 'Suche im ausgewählten Markt…', noCompanies: 'In diesem Markt wurde kein passendes Unternehmen gefunden.', noFilings: 'Keine Berichte für die ausgewählte Berichtsart und das Berichtsjahr gefunden.', noFilingsCompany: 'Für dieses Unternehmen wurden keine passenden Berichte gefunden.', noGermanFilings: 'Im deutschen Register wurden keine passenden Veröffentlichungen gefunden.', filed: 'Eingereicht', period: 'Berichtszeitraum', cik: 'CIK', ticker: 'Ticker', recent: 'Aktuelle Berichte', showMore: 'Mehr anzeigen', showLess: 'Weniger anzeigen', select: 'Auswählen', selected: 'Ausgewählt', selectAll: 'Alle auswählen', deselectAll: 'Auswahl aufheben', selectedCount: count => `${count} ausgewählt`, companyPage: 'Unternehmensbericht einrichten', selectedCompanyPage: 'Ausgewählte Berichte übernehmen', filingAction: (action, title) => `${action === 'Auswählen' ? 'Bericht auswählen' : 'Auswahl aufheben für Bericht'}: ${title}`, foundUs: (companies, filings) => `${companies} Unternehmen und ${filings} ${filings === 1 ? 'Bericht' : 'Berichte'} gefunden.`, foundGerman: count => `${count} ${count === 1 ? 'Veröffentlichung' : 'Veröffentlichungen'} gefunden.`, usCount: count => `${count} ${count === 1 ? 'Bericht' : 'Berichte'}`, deCount: count => `${count} ${count === 1 ? 'Veröffentlichung' : 'Veröffentlichungen'}`, error: 'Berichte konnten nicht gesucht werden. Bitte erneut versuchen.' }
     };
     function hideCompanyResults() {
       companyResults.hidden = true;
@@ -349,9 +327,17 @@
         button.setAttribute('aria-label', copy.filingAction(action, button.dataset.filingTitle));
         button.setAttribute('aria-pressed', String(selected));
       }
-      for (const button of companyResultsContent.querySelectorAll('.company-analyze-button')) {
-        const groupKeys = JSON.parse(button.dataset.filingKeys);
-        button.disabled = !groupKeys.some(key => selectedFilingKeys.has(key)) || activeAnalysisRuns.has(button.dataset.analysisKey);
+      for (const link of companyResultsContent.querySelectorAll('.company-page-link')) {
+        const keys = JSON.parse(link.dataset.filingKeys);
+        const ids = [...companyResultsContent.querySelectorAll('.filing-selection-button')]
+          .filter(button => keys.includes(button.dataset.filingKey) && selectedFilingKeys.has(button.dataset.filingKey))
+          .map(button => button.dataset.filingId).filter(Boolean);
+        const target = new URL(`/companies/${link.dataset.companyId}`, location.origin);
+        target.searchParams.set('lang', language);
+        if (ids.length) target.searchParams.set('state', JSON.stringify({ primaryId: ids[0], priorId: '', additionalIds: ids.slice(1) }));
+        link.href = target.pathname + target.search;
+        link.textContent = ids.length ? copy.selectedCompanyPage : copy.companyPage;
+        link.setAttribute('aria-label', `${link.textContent}: ${link.dataset.companyName}`);
       }
       for (const button of companyResultsContent.querySelectorAll('.company-select-all')) {
         const groupKeys = JSON.parse(button.dataset.filingKeys);
@@ -363,180 +349,6 @@
     function filingKey(market, filing) {
       return market === 'DE' ? `DE:${filing.url}` : `US:${filing.accession}`;
     }
-    function selectedAnalysisFilings(keys) {
-      const selected = new Set(keys.filter(key => selectedFilingKeys.has(key)));
-      if (!lastSearchResult) return [];
-      if (lastSearchResult.market === 'DE') return lastSearchResult.filings
-        .filter(filing => selected.has(filingKey('DE', filing)))
-        .map(filing => ({ market: 'DE', url: filing.url, title: filing.title, formType: '' }));
-      return lastSearchResult.companies.flatMap(company => company.filings
-        .filter(filing => selected.has(filingKey('US', filing)))
-        .map(filing => ({ market: 'US', url: filing.url, cik: company.cik, accession: filing.accession, title: `${company.name} — ${filing.form}`, formType: filing.form })));
-    }
-    function renderAnalysisStatus(groupKey, statusNode) {
-      const state = analysisStatusByGroup.get(groupKey);
-      if (!state) return;
-      statusNode.textContent = state.message ?? searchCopy[language][state.key](state.count);
-      for (const job of state.errors ?? []) {
-        const reason = document.createElement('span');
-        reason.textContent = `${job.title}: ${language === 'de' ? 'Grund' : 'Reason'}: ${job.error}`;
-        statusNode.append(document.createElement('br'), reason);
-        if (job.market === 'DE') addDocumentUpload(statusNode, job, groupKey);
-      }
-      for (const job of state.completed ?? []) {
-        const link = document.createElement('a');
-        link.href = `/analysis/${job.id}?lang=${language}`;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        link.textContent = `${language === 'de' ? 'Ergebnisse' : 'Results'}: ${job.title} (${language === 'de' ? 'öffnet in neuem Tab' : 'opens in a new tab'})`;
-        statusNode.append(document.createElement('br'), link);
-      }
-    }
-    function setAnalysisStatus(groupKey, key, count, message = null, completed = [], errors = []) {
-      analysisStatusByGroup.set(groupKey, { key, count, message, completed, errors });
-      const footer = [...companyResultsContent.querySelectorAll('.analysis-footer')]
-        .find(item => item.dataset.analysisKey === groupKey);
-      const statusNode = footer?.querySelector('.analysis-status');
-      if (statusNode) renderAnalysisStatus(groupKey, statusNode);
-    }
-    function applyAnalysisJobs(groupKey, jobs) {
-      const terminal = new Set(['complete', 'unavailable', 'failed']);
-      const counts = { complete: 0, unavailable: 0, failed: 0 };
-      for (const job of jobs) if (terminal.has(job.status)) counts[job.status] += 1;
-      const count = jobs.length;
-      const completed = jobs.filter(job => job.status === 'complete');
-      const errors = jobs.filter(job => ['unavailable', 'failed'].includes(job.status) && job.error);
-      if (counts.failed) setAnalysisStatus(groupKey, 'analysisFailed', counts.failed, null, completed, errors);
-      else if (counts.unavailable) setAnalysisStatus(groupKey, 'analysisUnavailable', counts.unavailable, null, completed, errors);
-      else if (counts.complete === count && count) setAnalysisStatus(groupKey, 'analysisComplete', count, null, completed);
-      else setAnalysisStatus(groupKey, jobs.some(job => job.status !== 'queued') ? 'analysisRunning' : 'analysisQueued', count);
-      analysisStatusByGroup.get(groupKey).jobs = jobs;
-      return jobs.length > 0 && jobs.every(job => terminal.has(job.status));
-    }
-    function addDocumentUpload(parent, job, groupKey) {
-      const de = language === 'de';
-      const saved = analysisUploadFiles.get(job.id) ?? { file: null, language: '', confirmed: false };
-      analysisUploadFiles.set(job.id, saved);
-      const details = document.createElement('details');
-      details.className = 'document-upload';
-      details.open = saved.expanded ?? Boolean(saved.file || saved.error || saved.uploading || saved.language);
-      details.addEventListener('toggle', () => { saved.expanded = details.open; });
-      const summary = document.createElement('summary');
-      summary.textContent = de ? 'Heruntergeladenes Original hochladen' : 'Upload downloaded original';
-      const note = document.createElement('p');
-      note.textContent = de ? 'Laden Sie das Original im Register herunter und lösen Sie dort gegebenenfalls das CAPTCHA. PDF, HTML, XML oder TXT; maximal 25 MiB.' : 'Download the original from the register and complete any CAPTCHA there. PDF, HTML, XML, or TXT; up to 25 MiB.';
-      const fileLabel = document.createElement('label'), file = document.createElement('input');
-      file.type = 'file';
-      file.disabled = Boolean(saved.uploading);
-      file.accept = '.pdf,.html,.htm,.xml,.txt';
-      fileLabel.textContent = de ? 'Dokument: ' : 'Document: ';
-      fileLabel.append(file);
-      const selected = document.createElement('p');
-      selected.textContent = saved.file?.name ?? '';
-      const languageLabel = document.createElement('label'), documentLanguage = document.createElement('select');
-      languageLabel.textContent = de ? 'Dokumentsprache: ' : 'Document language: ';
-      for (const [value, text] of [['', de ? 'Bitte auswählen' : 'Choose language'], ['de', 'Deutsch'], ['en', 'English']]) {
-        const option = document.createElement('option'); option.value = value; option.textContent = text; documentLanguage.append(option);
-      }
-      documentLanguage.value = saved.language;
-      documentLanguage.disabled = Boolean(saved.uploading);
-      languageLabel.append(documentLanguage);
-      const confirmLabel = document.createElement('label'), confirm = document.createElement('input');
-      confirm.type = 'checkbox'; confirm.checked = saved.confirmed;
-      confirm.disabled = Boolean(saved.uploading);
-      confirmLabel.append(confirm, de ? ' Ich bestätige: Dies ist das Originaldokument dieser Veröffentlichung.' : ' I confirm this is the original document for this publication.');
-      const button = document.createElement('button');
-      button.type = 'button'; button.textContent = de ? 'Hochladen und analysieren' : 'Upload and analyze';
-      const syncUploadButton = () => { button.disabled = !saved.file || !saved.confirmed || !['en', 'de'].includes(saved.language) || Boolean(saved.uploading) || activeAnalysisRuns.has(groupKey); };
-      syncUploadButton();
-      const message = document.createElement('p'); message.setAttribute('role', 'status');
-      message.textContent = saved.uploading ? (de ? 'Dokument wird hochgeladen…' : 'Uploading document…') : saved.error ?? '';
-      file.addEventListener('change', () => {
-        saved.file = file.files[0] ?? null; selected.textContent = saved.file?.name ?? '';
-        syncUploadButton();
-      });
-      documentLanguage.addEventListener('change', () => { saved.language = documentLanguage.value; syncUploadButton(); });
-      confirm.addEventListener('change', () => { saved.confirmed = confirm.checked; syncUploadButton(); });
-      button.addEventListener('click', async () => {
-        if (!saved.file || !saved.confirmed || !['en', 'de'].includes(saved.language) || saved.uploading || activeAnalysisRuns.has(groupKey)) return;
-        if (!saved.file.size || saved.file.size > 25 * 1024 * 1024) { message.textContent = de ? 'Bitte ein Dokument bis 25 MiB auswählen.' : 'Choose a document up to 25 MiB.'; return; }
-        saved.uploading = true; saved.error = '';
-        button.disabled = true; file.disabled = true; confirm.disabled = true; documentLanguage.disabled = true;
-        message.textContent = de ? 'Dokument wird hochgeladen…' : 'Uploading document…';
-        try {
-          const query = new URLSearchParams({ filename: saved.file.name, language: saved.language });
-          const response = await fetch(`/api/analysis-jobs/${job.id}/upload?${query}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: saved.file });
-          const body = await response.text();
-          if (!response.ok) throw new Error(body);
-          const replacement = JSON.parse(body).jobs[0];
-          const jobs = (analysisStatusByGroup.get(groupKey)?.jobs ?? [job]).map(item => item.id === job.id ? replacement : item);
-          activeAnalysisRuns.set(groupKey, jobs.map(item => item.id));
-          analysisUploadFiles.delete(job.id);
-          applyAnalysisJobs(groupKey, jobs); syncSelectionControls(); pollAnalysis();
-        } catch (error) { saved.error = error.message || (de ? 'Hochladen fehlgeschlagen.' : 'Upload failed.'); }
-        finally {
-          saved.uploading = false;
-          const state = analysisStatusByGroup.get(groupKey);
-          if (state) {
-            setAnalysisStatus(groupKey, state.key, state.count, state.message, state.completed, state.errors);
-            analysisStatusByGroup.get(groupKey).jobs = state.jobs;
-          }
-        }
-      });
-      details.append(summary, note, fileLabel, selected, languageLabel, confirmLabel, button, message);
-      parent.append(details);
-    }
-    async function pollAnalysis() {
-      if (analysisPolling) return;
-      analysisPolling = true;
-      try {
-        while (activeAnalysisRuns.size) {
-          await new Promise(resolve => setTimeout(resolve, 10000));
-          const ids = [...new Set([...activeAnalysisRuns.values()].flat())].slice(0, 40);
-          if (!ids.length) continue;
-          try {
-            const query = new URLSearchParams({ ids: ids.join(',') });
-            const response = await fetch(`/api/analysis-jobs?${query}`, { headers: { accept: 'application/json' } });
-            const result = await response.json();
-            if (!response.ok) throw new Error(result.error || 'Status unavailable.');
-            const jobsById = new Map(result.jobs.map(job => [job.id, job]));
-            for (const [groupKey, groupIds] of activeAnalysisRuns) {
-              if (!groupIds.length || !groupIds.every(id => ids.includes(id))) continue;
-              const jobs = groupIds.map(id => jobsById.get(id)).filter(Boolean);
-              if (jobs.length !== groupIds.length) setAnalysisStatus(groupKey, 'analysisUnavailable', groupIds.length);
-              else if (!applyAnalysisJobs(groupKey, jobs)) continue;
-              activeAnalysisRuns.delete(groupKey);
-              syncSelectionControls();
-            }
-          } catch (_) { /* Keep queued jobs and retry on the next status interval. */ }
-        }
-      } finally { analysisPolling = false; }
-    }
-    async function submitAnalysis(groupKey, button) {
-      const filings = selectedAnalysisFilings(JSON.parse(button.dataset.filingKeys));
-      if (!filings.length) return;
-      button.disabled = true;
-      setAnalysisStatus(groupKey, 'analysisQueued', filings.length);
-      try {
-        const response = await fetch('/api/analysis-jobs', {
-          method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' },
-          body: JSON.stringify({ filings })
-        });
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || 'Analysis could not be queued.');
-        const jobs = result.jobs ?? [];
-        if (applyAnalysisJobs(groupKey, jobs)) {
-          activeAnalysisRuns.delete(groupKey);
-          syncSelectionControls();
-        } else {
-          activeAnalysisRuns.set(groupKey, jobs.map(job => job.id));
-          pollAnalysis();
-        }
-      } catch (error) {
-        setAnalysisStatus(groupKey, 'analysisFailed', filings.length, error.message || searchCopy[language].analysisFailed(filings.length));
-        syncSelectionControls();
-      }
-    }
     function addFilingSelection(row, market, filing, title) {
       const key = filingKey(market, filing);
       const button = document.createElement('button');
@@ -544,43 +356,18 @@
       button.className = 'filing-selection-button';
       button.dataset.filingKey = key;
       button.dataset.filingTitle = title;
+      button.dataset.filingId = filing.filingId || '';
       button.setAttribute('aria-pressed', 'false');
       button.textContent = searchCopy[language].select;
       button.setAttribute('aria-label', searchCopy[language].filingAction(searchCopy[language].select, title));
       button.addEventListener('click', () => {
         if (selectedFilingKeys.has(key)) selectedFilingKeys.delete(key);
         else selectedFilingKeys.add(key);
-        companyResultsContent.querySelectorAll('.analysis-status').forEach(status => { status.textContent = ''; });
         syncSelectionControls();
       });
       row.append(button);
     }
-    function addCompanyAnalysisControls(content, market, filings, companyKey) {
-      const keys = filings.map(filing => market === 'DE' ? `DE:${filing.url}` : `US:${filing.accession}`);
-      if (!keys.length) return;
-      const groupKey = `${companyKey}|${keys.join('|')}`;
-      const footer = document.createElement('div');
-      footer.className = 'analysis-footer';
-      footer.dataset.analysisKey = groupKey;
-      const status = document.createElement('div');
-      status.className = 'analysis-status';
-      status.setAttribute('aria-live', 'polite');
-      if (analysisStatusByGroup.has(groupKey)) renderAnalysisStatus(groupKey, status);
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'company-analyze-button';
-      button.textContent = searchCopy[language].analyze;
-      button.dataset.filingKeys = JSON.stringify(keys);
-      button.dataset.analysisKey = groupKey;
-      button.disabled = !keys.some(key => selectedFilingKeys.has(key)) || activeAnalysisRuns.has(groupKey);
-      button.addEventListener('click', () => {
-        if (button.disabled) return;
-        submitAnalysis(groupKey, button);
-      });
-      footer.append(status, button);
-      content.append(footer);
-    }
-    function createCompanyDisclosure(name, count, countLabel, copy, market, filings, companyKey) {
+    function createCompanyDisclosure(name, count, countLabel, copy, market, filings, companyKey, savedId) {
       const details = document.createElement('section');
       details.className = 'search-result-company';
       details.dataset.companyKey = companyKey;
@@ -591,7 +378,6 @@
       heading.className = 'company-result-heading';
       const companyLink = document.createElement('a');
       companyLink.className = 'company-name'; companyLink.textContent = name;
-      const savedId = market === 'US' ? lastSearchResult?.companies?.find(c => c.name === name)?.companyId : filings[0]?.companyId;
       if (savedId) companyLink.href = `/companies/${savedId}?lang=${language}`;
       heading.append(companyLink);
       addSearchText(heading, 'span', 'company-count', countLabel(count));
@@ -612,7 +398,6 @@
         const allSelected = keys.length > 0 && keys.every(key => selectedFilingKeys.has(key));
         if (allSelected) keys.forEach(key => selectedFilingKeys.delete(key));
         else keys.forEach(key => selectedFilingKeys.add(key));
-        content.querySelectorAll('.analysis-status').forEach(status => { status.textContent = ''; });
         syncSelectionControls();
       });
       const content = document.createElement('div');
@@ -620,14 +405,20 @@
       content.hidden = true;
       const selectionActions = document.createElement('div');
       selectionActions.className = 'company-selection-actions';
+      if (savedId) {
+        const companyPageLink = document.createElement('a');
+        companyPageLink.className = 'company-page-link';
+        companyPageLink.dataset.companyId = savedId;
+        companyPageLink.dataset.companyName = name;
+        companyPageLink.dataset.filingKeys = JSON.stringify(keys);
+        companyPageLink.href = `/companies/${savedId}?lang=${language}`;
+        companyPageLink.textContent = copy.companyPage;
+        selectionActions.append(companyPageLink);
+      }
       selectionActions.append(selectAll);
       content.append(selectionActions);
       toggle.addEventListener('click', () => {
         const expanded = content.hidden;
-        if (!expanded) {
-          keys.forEach(key => selectedFilingKeys.delete(key));
-          content.querySelectorAll('.analysis-status').forEach(status => { status.textContent = ''; });
-        }
         content.hidden = !expanded;
         toggle.textContent = expanded ? copy.showLess : copy.showMore;
         toggle.setAttribute('aria-expanded', String(expanded));
@@ -651,7 +442,7 @@
       const filingCount = companies.reduce((count, company) => count + company.filings.length, 0);
       companySearchStatus.textContent = filingCount ? copy.foundUs(companies.length, filingCount) : copy.noFilings;
       for (const company of companies) {
-        const { details, content } = createCompanyDisclosure(company.name, company.filings.length, copy.usCount, copy, 'US', company.filings, `US:${company.cik}`);
+        const { details, content } = createCompanyDisclosure(company.name, company.filings.length, copy.usCount, copy, 'US', company.filings, `US:${company.cik}`, company.companyId);
         const metadata = [company.ticker && `${copy.ticker}: ${company.ticker}`, `${copy.cik}: ${company.cik}`].filter(Boolean).join(' · ');
         addSearchText(content, 'p', 'result-company-meta', metadata);
         if (!company.filings.length) addSearchText(content, 'p', 'result-company-meta', copy.noFilingsCompany);
@@ -679,7 +470,6 @@
             list.append(row);
           }
           content.append(list);
-          addCompanyAnalysisControls(content, 'US', company.filings, `US:${company.cik}`);
         }
         companyResultsContent.append(details);
       }
@@ -700,7 +490,7 @@
         groups.get(filing.company).push(filing);
       }
       for (const [company, companyFilings] of groups) {
-        const { details, content } = createCompanyDisclosure(company, companyFilings.length, copy.deCount, copy, 'DE', companyFilings, `DE:${company}`);
+        const { details, content } = createCompanyDisclosure(company, companyFilings.length, copy.deCount, copy, 'DE', companyFilings, `DE:${company}`, companyFilings[0]?.companyId);
         const list = document.createElement('ul');
         list.className = 'result-filings';
         for (const filing of companyFilings) {
@@ -722,7 +512,6 @@
           list.append(row);
         }
         content.append(list);
-        addCompanyAnalysisControls(content, 'DE', companyFilings, `DE:${company}`);
         companyResultsContent.append(details);
       }
       syncSelectionControls();

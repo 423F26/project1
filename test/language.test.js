@@ -130,6 +130,99 @@ test("announces search results and localizes search failures", async (t) => {
   );
 });
 
+test("selected and cached search results link to the bilingual company setup without starting sentiment", async (t) => {
+  const w = page(t);
+  w.matchMedia = () => ({ matches: true });
+  w.document.getElementById("company-results").scrollIntoView = () => {};
+  const filing = {
+    accession: "0000000001-26-000001",
+    filingDate: "2026-03-01",
+    filingId: "a".repeat(64),
+    form: "10-K",
+    reportDate: "2025-12-31",
+    url: "https://www.sec.gov/Archives/edgar/data/1/000000000126000001/filing.htm",
+  };
+  const calls = [];
+  w.fetch = async (url) => {
+    calls.push(url);
+    if (url.includes("market=DE")) {
+      return {
+        ok: true,
+        json: async () => ({
+          market: "DE",
+          cachedOnly: true,
+          filings: [{
+            company: "Beispiel GmbH",
+            companyId: "de-" + "b".repeat(64),
+            title: "Jahresabschluss",
+            date: "2026-03-01",
+            filingId: "c".repeat(64),
+            information: "Jahresabschluss zum 31.12.2025",
+            url: "https://www.unternehmensregister.de/de/publication?payload=2025",
+          }],
+        }),
+      };
+    }
+    return {
+      ok: true,
+      json: async () => ({
+        market: "US",
+        cachedOnly: true,
+        companies: [
+          { name: "Example", cik: "0000000001", companyId: "us-0000000001", ticker: "EX", filings: [filing] },
+          { name: "Example", cik: "0000000002", companyId: "us-0000000002", ticker: "CA", filings: [] },
+        ],
+      }),
+    };
+  };
+  const form = w.document.getElementById("company-search-form");
+  form.dispatchEvent(new w.Event("submit", { bubbles: true, cancelable: true }));
+  await new Promise((resolve) => w.setTimeout(resolve, 0));
+
+  const group = w.document.querySelector('.search-result-company[data-company-key="US:0000000001"]');
+  group.querySelector(".company-toggle").click();
+  group.querySelector(".filing-selection-button").click();
+  let handoff = group.querySelector(".company-page-link");
+  assert.equal(handoff.textContent, "Use selected filings");
+  let state = JSON.parse(new URL(handoff.href).searchParams.get("state"));
+  assert.deepEqual(state, { primaryId: filing.filingId, priorId: "", additionalIds: [] });
+  const emptyGroup = w.document.querySelector('.search-result-company[data-company-key="US:0000000002"]');
+  assert.equal(emptyGroup.querySelector(".company-page-link").href, "https://localhost/companies/us-0000000002?lang=en");
+
+  const language = w.document.getElementById("language-select");
+  language.value = "de";
+  language.dispatchEvent(new w.Event("change"));
+  const germanGroup = w.document.querySelector('.search-result-company[data-company-key="US:0000000001"]');
+  handoff = germanGroup.querySelector(".company-page-link");
+  assert.equal(handoff.textContent, "Ausgewählte Berichte übernehmen");
+  state = JSON.parse(new URL(handoff.href).searchParams.get("state"));
+  assert.deepEqual(state, { primaryId: filing.filingId, priorId: "", additionalIds: [] });
+  assert.equal(new URL(handoff.href).searchParams.get("lang"), "de");
+  assert.equal(germanGroup.querySelector(".filing-selection-button").getAttribute("aria-pressed"), "true");
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /^\/api\/company-filings\?/);
+  w.document.querySelector('input[name="market"][value="DE"]').click();
+  form.dispatchEvent(new w.Event("submit", { bubbles: true, cancelable: true }));
+  await new Promise((resolve) => w.setTimeout(resolve, 0));
+  const deMarketGroup = w.document.querySelector('.search-result-company[data-company-key="DE:Beispiel GmbH"]');
+  deMarketGroup.querySelector(".company-toggle").click();
+  deMarketGroup.querySelector(".filing-selection-button").click();
+  handoff = deMarketGroup.querySelector(".company-page-link");
+  assert.equal(handoff.textContent, "Ausgewählte Berichte übernehmen");
+  assert.deepEqual(JSON.parse(new URL(handoff.href).searchParams.get("state")), {
+    primaryId: "c".repeat(64),
+    priorId: "",
+    additionalIds: [],
+  });
+  language.value = "en";
+  language.dispatchEvent(new w.Event("change"));
+  const englishGroup = w.document.querySelector('.search-result-company[data-company-key="DE:Beispiel GmbH"]');
+  assert.equal(englishGroup.querySelector(".company-page-link").textContent, "Use selected filings");
+  assert.equal(new URL(englishGroup.querySelector(".company-page-link").href).searchParams.get("lang"), "en");
+  assert.equal(calls.length, 2);
+  assert.doesNotMatch(readFileSync(require.resolve("../public/index.html"), "utf8"), /\/api\/analysis-jobs|Analyze selected/);
+});
+
 test("restores keyboard focus after numbered feed pagination", async (t) => {
   const w = page(t);
   w.matchMedia = () => ({ matches: true });

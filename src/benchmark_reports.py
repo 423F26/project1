@@ -2,15 +2,14 @@
 
 import argparse
 import json
-import os
 from pathlib import Path
 import resource
-import signal
 import subprocess
 import sys
 import time
 import uuid
 import analysis_worker as legacy
+import worker_scheduler as scheduler
 
 
 def main():
@@ -48,6 +47,9 @@ def main():
     if not filings or any(f is None for f in filings):
         db.close()
         parser.error("Choose a cached primary filing.")
+    if any(f["source_key"].startswith(f"{f['market']}:local-fictional:") for f in filings):
+        db.close()
+        parser.error("Fictional demo reports are static and cannot be run.")
     if args.prior and (
         filings[0]["company_id"] != filings[1]["company_id"]
         or not filings[0]["form_type"]
@@ -71,7 +73,7 @@ def main():
         )
     rid = str(uuid.uuid4())
     db.execute(
-        "INSERT INTO report_runs(id,company_id,primary_id,prior_id,filing_ids,status,stage,created_at) VALUES(?,?,?,?,?,'queued','benchmark',?)",
+        "INSERT INTO report_runs(id,company_id,primary_id,prior_id,filing_ids,pipeline_version,status,stage,created_at) VALUES(?,?,?,?,?,2,'queued','benchmark',?)",
         (
             rid,
             filings[0]["company_id"],
@@ -92,42 +94,47 @@ def main():
     except OSError as error:
         failure = f"Could not start benchmark worker: {error}"
         code = -1
+        timed_out = False
     else:
         failure = "Benchmark process failed or exceeded the one-hour deadline."
+        timed_out = False
         try:
             code = process.wait(timeout=3600)
         except subprocess.TimeoutExpired:
             code = -1
+            timed_out = True
         finally:
-            try:
-                os.killpg(process.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-            try:
-                process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                os.killpg(process.pid, signal.SIGKILL)
-                process.wait()
-    if code != 0:
-        db = legacy.open_db()
-        previous = db.execute(
-            "SELECT payload FROM report_runs WHERE id=?", (rid,)
-        ).fetchone()
-        db.execute(
-            "UPDATE report_runs SET status=?,stage='finished',error=?,completed_at=? WHERE id=? AND status IN ('queued','running')",
-            (
-                "partial" if previous["payload"] else "unavailable",
-                failure,
-                time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                rid,
-            ),
-        )
-        db.commit()
-        db.close()
+            scheduler._cleanup_process(process)
     db = legacy.open_db()
     row = db.execute(
         "SELECT status,error,payload FROM report_runs WHERE id=?", (rid,)
     ).fetchone()
+    payload = None
+    try:
+        payload = json.loads(row["payload"]) if row and row["payload"] else None
+    except (TypeError, ValueError):
+        pass
+    if (
+        code != 0
+        or timed_out
+        or not scheduler.usable_payload(payload)
+        or row["status"] in {"queued", "running"}
+    ):
+        scheduler.fail_report(
+            db,
+            rid,
+            "Benchmark exceeded the one-hour deadline."
+            if timed_out
+            else failure[:scheduler.DIAGNOSTIC_LIMIT],
+            "worker_timeout" if timed_out else "worker_failed",
+        )
+        row = db.execute(
+            "SELECT status,error,payload FROM report_runs WHERE id=?", (rid,)
+        ).fetchone()
+        try:
+            payload = json.loads(row["payload"]) if row["payload"] else None
+        except (TypeError, ValueError):
+            payload = None
     db.close()
     result = {
         "reportId": rid,
@@ -136,8 +143,8 @@ def main():
         "exitCode": code,
         "status": row["status"],
         "error": row["error"],
-        "coverage": json.loads(row["payload"]).get("coverage")
-        if row["payload"]
+        "coverage": payload.get("coverage")
+        if isinstance(payload, dict)
         else None,
         "qualityApproved": False,
         "note": "Memory is an observed child-process peak, not a hard limit. Run in the Compose 8 GiB / 4 CPU container. Team review of evidence and both languages is still required.",
@@ -149,9 +156,9 @@ def main():
     return (
         0
         if code == 0
+        and not timed_out
         and result["status"] in {"partial", "complete"}
-        and result["coverage"]
-        and result["coverage"]["reviewed"] > 0
+        and scheduler.usable_payload(payload)
         else 1
     )
 

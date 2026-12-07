@@ -1,6 +1,18 @@
 'use strict';
 const { createHash, randomUUID } = require('node:crypto');
 const digest = (value) => createHash('sha256').update(value).digest('hex');
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const REPORT_UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
+function uploadFailureFiling(payload) {
+  const preprocessing = payload?.preprocessing;
+  const diagnostic = preprocessing?.diagnostic;
+  if (preprocessing?.status !== 'unavailable' || !diagnostic) return null;
+  if (
+    (diagnostic.stage === 'retrieving' && diagnostic.reasonCode === 'source_unavailable') ||
+    (diagnostic.stage === 'extracting' && ['extraction_failed', 'no_readable_source'].includes(diagnostic.reasonCode))
+  ) return diagnostic.filingId;
+  return null;
+}
 const companyId = (market, identity) =>
   `${market.toLowerCase()}-${market === 'US' ? String(identity).padStart(10, '0') : digest(identity.normalize('NFC').trim())}`;
 function secReference(item) {
@@ -24,6 +36,30 @@ function secReference(item) {
 }
 function companyStore(db, normalizeFilings) {
   const { topicMatches } = require('./company-search');
+  function assertReportUploadAllowed(failedRunId, filingId) {
+    const row = db.prepare(`SELECT r.id,r.company_id,r.pipeline_version,r.status,r.stage,r.filing_ids,r.payload,c.market AS company_market,
+        f.id AS filing_id,f.company_id AS filing_company_id,f.market AS filing_market,f.source_key AS filing_source_key
+      FROM report_runs r JOIN company_filings f ON f.id=? AND f.company_id=r.company_id
+      JOIN companies c ON c.id=r.company_id WHERE r.id=?`)
+      .get(filingId, failedRunId);
+    const reject = () => {
+      throw Object.assign(
+        new Error('Upload requires a selected German filing with a diagnosed retrieval or extraction failure.'),
+        { status: 409 },
+      );
+    };
+    if (!row || row.pipeline_version !== 2 || row.status !== 'unavailable' || row.company_market !== 'DE' ||
+        row.filing_company_id !== row.company_id || row.filing_market !== 'DE' ||
+        row.filing_source_key.startsWith('DE:local-fictional:')) reject();
+    let selected, payload;
+    try {
+      selected = JSON.parse(row.filing_ids);
+      payload = JSON.parse(row.payload);
+    } catch { reject(); }
+    if (!Array.isArray(selected) || !selected.includes(filingId)) reject();
+    if (uploadFailureFiling(payload) !== filingId) reject();
+    return row;
+  }
   db.function('filing_topic', (topic, title, description) =>
     topicMatches(topic, title, description) ? 1 : 0,
   );
@@ -191,18 +227,19 @@ function companyStore(db, normalizeFilings) {
           .get(...args).n,
         reports: db
           .prepare(
-            'SELECT id,status,stage,error,created_at,completed_at FROM report_runs WHERE company_id=? ORDER BY created_at DESC,id DESC LIMIT 20 OFFSET ?',
+            'SELECT id,status,stage,error,created_at,completed_at FROM report_runs WHERE company_id=? AND pipeline_version=2 ORDER BY created_at DESC,id DESC LIMIT 20 OFFSET ?',
           )
           .all(id, reportOffset),
         reportTotal: db
-          .prepare('SELECT COUNT(*) AS n FROM report_runs WHERE company_id=?')
+          .prepare('SELECT COUNT(*) AS n FROM report_runs WHERE company_id=? AND pipeline_version=2')
           .get(id).n,
         assessment:
           db
             .prepare(
-              'SELECT payload,updated_at FROM company_assessments WHERE company_id=?',
+              `SELECT payload,updated_at FROM company_assessments WHERE company_id=? AND EXISTS
+                (SELECT 1 FROM report_runs WHERE company_id=? AND pipeline_version=2 AND status IN ('complete','partial'))`,
             )
-            .get(id) || null,
+            .get(id, id) || null,
       };
     },
     lookup(market, query) {
@@ -248,7 +285,7 @@ function companyStore(db, normalizeFilings) {
       return db
         .prepare(
           `SELECT * FROM report_runs WHERE id=(
-             SELECT id FROM report_runs WHERE company_id=?
+             SELECT id FROM report_runs WHERE company_id=? AND pipeline_version=2
              ORDER BY (payload IS NOT NULL AND status IN ('partial','complete')) DESC,created_at DESC,id DESC
              LIMIT 1
            )`,
@@ -265,51 +302,69 @@ function companyStore(db, normalizeFilings) {
       );
     },
     report(id) {
-      return db.prepare('SELECT * FROM report_runs WHERE id=?').get(id) || null;
+      const report = db.prepare('SELECT * FROM report_runs WHERE id=?').get(id);
+      return report && report.pipeline_version !== 2 ? { ...report, payload: null } : report || null;
     },
     enqueueReport({
       companyId: cid,
       primaryId,
       priorId = null,
       additionalIds = [],
+      uploadIds = {},
+      failedRunId = null,
     }) {
-      if (
-        !Array.isArray(additionalIds) ||
-        additionalIds.length > 40 ||
-        additionalIds.some((x) => typeof x !== 'string')
-      )
-        throw new Error('Choose at most 40 filings.');
-      const ids = [
-        ...new Set([primaryId, priorId, ...additionalIds].filter(Boolean)),
-      ];
-      if (ids.length > 40) throw new Error('Choose at most 40 filings.');
-      const filings = ids.map((id) => this.filing(id));
-      if (!primaryId || filings.some((f) => !f || f.company_id !== cid))
-        throw new Error('Choose cached filings from the same company.');
-      if (filings.some((f) => f.source_key.startsWith(`${f.market}:local-fictional:`)))
-        throw new Error('Fictional demo reports are static and cannot be run.');
-      if (priorId) {
-        const p = this.filing(primaryId),
-          b = this.filing(priorId);
-        if (
-          !p.report_date ||
-          !b.report_date ||
-          !p.form_type ||
-          b.form_type !== p.form_type ||
-          b.report_date >= p.report_date ||
-          b.filed_at >= p.filed_at
-        )
-          throw new Error(
-            'Choose an earlier comparable filing, or omit comparison.',
-          );
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        if (typeof primaryId !== 'string' || (priorId !== null && typeof priorId !== 'string') ||
+            !Array.isArray(additionalIds) || additionalIds.length > 40 || additionalIds.some((x) => typeof x !== 'string')) throw new Error('Choose at most 40 filings.');
+        const ids = [...new Set([primaryId, priorId, ...additionalIds].filter(Boolean))];
+        if (!primaryId || ids.length > 40) throw new Error('Choose at most 40 filings.');
+        const company = db.prepare('SELECT market FROM companies WHERE id=?').get(cid);
+        const filings = ids.map((id) => this.filing(id));
+        if (!company || filings.some((f) => !f || f.company_id !== cid || f.market !== company.market)) throw new Error('Choose cached filings from the same company.');
+        if (filings.some((f) => f.source_key.startsWith(`${f.market}:local-fictional:`))) throw new Error('Fictional demo reports are static and cannot be run.');
+        if (priorId) {
+          const p = this.filing(primaryId), b = this.filing(priorId);
+          if (!p.report_date || !b.report_date || !p.form_type || b.form_type !== p.form_type || b.report_date >= p.report_date || b.filed_at >= p.filed_at) {
+            throw new Error('Choose an earlier comparable filing, or omit comparison.');
+          }
+        }
+        if (!uploadIds || typeof uploadIds !== 'object' || Array.isArray(uploadIds)) throw new Error('Invalid upload selection.');
+        const uploads = Object.entries(uploadIds);
+        if (uploads.length > 40 || uploads.some(([filingId, uploadId]) =>
+          !/^[a-f0-9]{64}$/.test(filingId) || !ids.includes(filingId) || !UUID.test(uploadId)) ||
+          new Set(uploads.map(([, uploadId]) => uploadId)).size !== uploads.length) throw new Error('Invalid upload selection.');
+        if (failedRunId !== null && !UUID.test(failedRunId)) throw new Error('Invalid failed report selection.');
+        const uploadRows = uploads.map(([filingId, uploadId]) => {
+          const upload = db.prepare('SELECT * FROM report_uploads WHERE id=?').get(uploadId);
+          if (!upload || upload.run_id !== null || upload.filing_id !== filingId ||
+              !(Date.parse(upload.created_at) >= Date.now() - REPORT_UPLOAD_TTL_MS) ||
+              (failedRunId && upload.failed_run_id !== failedRunId) ||
+              typeof upload.filename !== 'string' || !upload.filename || upload.filename.length > 120 ||
+              /[\u0000-\u001f\u007f/\\]/.test(upload.filename) ||
+              !['application/pdf', 'text/html', 'application/xml', 'text/plain'].includes(upload.content_type) ||
+              !['en', 'de'].includes(upload.language) || !/^[a-f0-9]{64}$/.test(upload.sha256) ||
+              !Number.isSafeInteger(upload.size) || upload.size < 1 || upload.size > 25 * 1024 * 1024) {
+            throw Object.assign(new Error('Upload is invalid, expired, already used, or does not belong to this filing.'), { status: 409 });
+          }
+          assertReportUploadAllowed(upload.failed_run_id, filingId);
+          return upload;
+        });
+        const id = randomUUID(), now = new Date().toISOString();
+        db.prepare(`INSERT INTO report_runs(id,company_id,primary_id,prior_id,filing_ids,status,stage,created_at,pipeline_version,upload_ids)
+          VALUES(?,?,?,?,?,'queued','queued',?,2,?)`).run(id, cid, primaryId, priorId, JSON.stringify(ids), now, JSON.stringify(uploadIds));
+        const claim = db.prepare('UPDATE report_uploads SET run_id=? WHERE id=? AND filing_id=? AND failed_run_id=? AND run_id IS NULL');
+        for (const upload of uploadRows) {
+          if (claim.run(id, upload.id, upload.filing_id, upload.failed_run_id).changes !== 1) throw Object.assign(new Error('Upload was already used by another report.'), { status: 409 });
+        }
+        db.exec('COMMIT');
+        return this.report(id);
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
       }
-      const id = randomUUID(),
-        now = new Date().toISOString();
-      db.prepare(
-        `INSERT INTO report_runs(id,company_id,primary_id,prior_id,filing_ids,status,stage,created_at) VALUES(?,?,?,?,?,'queued','queued',?)`,
-      ).run(id, cid, primaryId, priorId, JSON.stringify(ids), now);
-      return this.report(id);
     },
+    assertReportUploadAllowed,
     document(id) {
       return (
         db
@@ -319,4 +374,4 @@ function companyStore(db, normalizeFilings) {
     },
   };
 }
-module.exports = { companyStore, companyId, secReference };
+module.exports = { companyStore, companyId, secReference, uploadFailureFiling, REPORT_UPLOAD_TTL_MS };

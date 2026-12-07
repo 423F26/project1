@@ -1,6 +1,6 @@
 # Contributing to Zwicky
 
-Zwicky is a bilingual filing reader with separate local sentiment and manually started financial-report workflows. Start with the [README](README.md); use the guides below as the source of truth for their areas.
+Zwicky is a bilingual filing reader with one manually started local report workflow; passage sentiment is an upstream annotation, not a separate workflow. Start with the [README](README.md); use the guides below as the source of truth for their areas.
 
 ## Before you change anything
 
@@ -16,8 +16,8 @@ Zwicky is a bilingual filing reader with separate local sentiment and manually s
 | `src/server.js` | HTTPS server, request checks, home feed, and search routes |
 | `src/rss.js` | Publisher feed collection and saved feed history |
 | `src/company-search.js`, `src/company-store.js`, `src/company-pages.js` | Filing search, company catalog, report pages, and evidence delivery |
-| `src/analysis-store.js`, `src/analysis-schema.sql` | Persistent analysis data and schema |
-| `src/worker_scheduler.py`, `src/analysis_worker.py`, `src/report_worker.py` | Worker queue, passage sentiment, and financial reports |
+| `src/analysis-store.js`, `src/analysis-schema.sql` | Persistent company/report data and the single `report_runs` queue |
+| `src/worker_scheduler.py`, `src/analysis_worker.py`, `src/report_worker.py` | Single scheduler and the unified retrieval, extraction, translation, sentiment-annotation, and report pipeline |
 | `public/` | App pages, browser behavior, styles, and the source-evidence viewer |
 | `test/` | Node.js and Python automated tests |
 | `docs/` | Canonical product, architecture, operations, bias-method, and model-license documentation |
@@ -33,7 +33,7 @@ Keep server code in `src/`, app UI in `public/`, and checks in `test/`. Edit the
 ## Working rules
 
 - Reuse existing helpers, patterns, and dependencies. Do not add dependencies, routes, state, hosted models, or external services without explicit authorization.
-- Keep the product boundaries clear: search stores filing metadata; passage sentiment and financial reports are separate; automated reports remain partial and may show a preliminary score limited to validated findings in the reviewed material. Never imply analysis runs automatically or that results are investment advice. See [Architecture](docs/ARCHITECTURE.md) and the [bias method](docs/BIAS.md).
+- Keep the product boundaries clear: search stores filing metadata and hands selected filings to the company page; only an explicit company-page run enqueues the unified workflow. Page visits and language changes do not enqueue work. Every selected source must retrieve, extract, translate when required, and classify successfully before Gemma starts; any upstream failure makes the whole run unavailable without a score or assessment. Sentiment annotations may inform Gemma’s candidate, reconciliation, and comparison context, but never its bias judgment or score input. Automated reports remain partial and may show a preliminary score limited to validated findings in reviewed material. Never imply analysis runs automatically or that results are investment advice. See [Architecture](docs/ARCHITECTURE.md) and the [bias method](docs/BIAS.md).
 - Treat filing text and uploads as untrusted. Preserve request limits, source-host validation, same-origin checks, sanitization, CSP, and local-only inference. Read [Architecture](docs/ARCHITECTURE.md) before changing service or security boundaries.
 - Update the relevant canonical guide when behavior, API, deployment, model, or license contracts change. Use [Operations](docs/OPERATIONS.md) for setup, release, recovery, and validation instructions.
 - Add or update a small test for non-trivial behavior. Avoid unrelated cleanup; before deleting a file, check references and confirm it is genuinely unused.

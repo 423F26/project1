@@ -1,20 +1,17 @@
-"""Private, single-process CPU worker for local filing sentiment analysis."""
+"""Local filing retrieval and inference helpers for the report worker."""
 
 from __future__ import annotations
 
 import json
 import gc
-import hashlib
+import math
+import numbers
 import os
 import re
-import shutil
 import sqlite3
-import sys
 import time
-import traceback
 import urllib.error
 import urllib.request
-import uuid
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
@@ -366,29 +363,6 @@ def issuer_report(publication: dict[str, Any]) -> tuple[bytes, str, str] | None:
     return data, text, url
 
 
-def paragraphs(text: str) -> list[str]:
-    result: list[str] = []
-    for paragraph in re.split(r"\n{2,}", text):
-        paragraph = re.sub(r"\s+", " ", paragraph).strip()
-        if len(paragraph) < 100:
-            continue
-        if len(paragraph) <= 5000:
-            result.append(paragraph)
-            continue
-        sentences = re.split(r"(?<=[.!?])\s+(?=[A-Z0-9(\"'])", paragraph)
-        current = ""
-        for sentence in sentences:
-            if current and len(current) + len(sentence) + 1 > 3500:
-                result.append(current)
-                current = ""
-            current = f"{current} {sentence}".strip()
-        if current:
-            result.append(current)
-    if not result:
-        raise Unavailable("No reviewable passages were extracted.")
-    return result
-
-
 def open_db() -> sqlite3.Connection:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(DB_PATH, timeout=5)
@@ -396,34 +370,43 @@ def open_db() -> sqlite3.Connection:
     db.execute("PRAGMA busy_timeout=5000")
     db.execute("PRAGMA journal_mode=WAL")
     db.executescript(Path(__file__).with_name("analysis-schema.sql").read_text(encoding="utf-8"))
-    return db
-
-
-def claim(db: sqlite3.Connection) -> sqlite3.Row | None:
     db.execute("BEGIN IMMEDIATE")
-    row = db.execute("SELECT * FROM analysis_jobs WHERE status='queued' ORDER BY created_at, id LIMIT 1").fetchone()
-    if row:
-        now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        db.execute("UPDATE analysis_jobs SET status='fetching', error='', updated_at=? WHERE id=?", (now, row["id"]))
-    db.commit()
-    return row
-
-
-def set_status(db: sqlite3.Connection, job_id: str, status: str, *, error: str = "", result_path: str = "", artifact_bytes: int = 0) -> None:
-    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    completed = now if status in {"complete", "unavailable", "failed"} else ""
-    db.execute("UPDATE analysis_jobs SET status=?, error=?, result_path=?, artifact_bytes=?, updated_at=?, completed_at=? WHERE id=?",
-               (status, error, result_path, artifact_bytes, now, completed, job_id))
-    db.commit()
-
-
-def prune_for(db: sqlite3.Connection, bytes_needed: int, protect_id: str) -> bool:
-    from report_worker import reserve
-    previous=db.execute('SELECT artifact_bytes FROM analysis_jobs WHERE id=?',(protect_id,)).fetchone()[0]
-    if not reserve(db,max(0,bytes_needed-previous),protect_id):return False
-    db.execute('UPDATE analysis_jobs SET artifact_bytes=? WHERE id=?',(bytes_needed,protect_id))
-    db.commit()
-    return True
+    try:
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(report_runs)")}
+        missing = {"pipeline_version", "upload_ids"} - columns
+        if "pipeline_version" in missing:
+            db.execute(
+                "ALTER TABLE report_runs ADD COLUMN pipeline_version INTEGER NOT NULL DEFAULT 1"
+            )
+        if "upload_ids" in missing:
+            db.execute(
+                "ALTER TABLE report_runs ADD COLUMN upload_ids TEXT NOT NULL DEFAULT '{}'"
+            )
+        if version < 2:
+            now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            db.execute(
+                "UPDATE report_runs SET status='unavailable',stage='superseded',"
+                "error='Legacy report run cancelled during pipeline migration.',"
+                "payload=NULL,artifact_bytes=0,completed_at=? "
+                "WHERE status IN ('queued','running') AND pipeline_version=1",
+                (now,),
+            )
+            db.execute(
+                "UPDATE analysis_jobs SET status='unavailable',"
+                "error='Standalone analysis was retired during pipeline migration.',"
+                "updated_at=?,completed_at=? "
+                "WHERE status IN ('queued','fetching','extracting','translating','classifying')",
+                (now, now),
+            )
+            db.execute("DELETE FROM company_assessments")
+            db.execute("PRAGMA user_version=2")
+        db.commit()
+    except BaseException:
+        db.rollback()
+        db.close()
+        raise
+    return db
 
 
 def chunk_text(tokenizer: Any, passage: str, max_tokens: int = 480) -> list[str]:
@@ -441,7 +424,7 @@ def chunk_text(tokenizer: Any, passage: str, max_tokens: int = 480) -> list[str]
         end_token = min(start_token + max_tokens, len(offsets))
         end_char = offsets[end_token - 1][1]
         part = passage[cursor_char:end_char]
-        if part.strip():
+        if part:
             output.append(part)
         cursor_char = end_char
         start_token = end_token
@@ -450,21 +433,31 @@ def chunk_text(tokenizer: Any, passage: str, max_tokens: int = 480) -> list[str]
     return output
 
 
+def cleanup_report_uploads(db: sqlite3.Connection, report_id: str) -> None:
+    rows = db.execute(
+        "SELECT u.id FROM report_uploads u JOIN report_runs r ON r.id=u.run_id "
+        "WHERE r.id=? AND r.status IN ('complete','partial','unavailable','failed')",
+        (report_id,),
+    ).fetchall()
+    for (upload_id,) in rows:
+        if not re.fullmatch(r"[0-9a-f-]{36}", upload_id):
+            continue
+        try:
+            (UPLOAD_DIR / f"{upload_id}.upload").unlink(missing_ok=True)
+        except OSError:
+            continue
+        db.execute("DELETE FROM report_uploads WHERE id=?", (upload_id,))
+    if rows:
+        db.commit()
+
+
 def load_classifier():
     from transformers import AutoModelForSequenceClassification, AutoTokenizer
     local_only = os.environ.get("HF_HUB_OFFLINE", "0") == "1"
-    revision = pinned_model_revision(FINBERT_ID)
+    revision = required_model_revision(FINBERT_ID)
     tokenizer = AutoTokenizer.from_pretrained(FINBERT_ID, cache_dir=MODEL_CACHE, local_files_only=local_only, revision=revision)
     classifier = AutoModelForSequenceClassification.from_pretrained(FINBERT_ID, cache_dir=MODEL_CACHE, local_files_only=local_only, revision=revision).eval()
     return tokenizer, classifier
-
-
-def load_models() -> tuple[Any, Any, Any, Any, Any]:
-    import torch
-    torch.set_num_threads(4)
-    torch.set_num_interop_threads(1)
-    tokenizer,classifier=load_classifier()
-    return torch,tokenizer,classifier,None,None
 
 
 def ensure_translation(torch: Any, translator: Any, tokenizer: Any) -> tuple[Any, Any]:
@@ -473,7 +466,7 @@ def ensure_translation(torch: Any, translator: Any, tokenizer: Any) -> tuple[Any
     from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
     local_only = os.environ.get("HF_HUB_OFFLINE", "0") == "1"
-    revision = pinned_model_revision(TRANSLATION_ID)
+    revision = required_model_revision(TRANSLATION_ID)
     tokenizer = AutoTokenizer.from_pretrained(TRANSLATION_ID, cache_dir=MODEL_CACHE, local_files_only=local_only, revision=revision)
     translator = AutoModelForSeq2SeqLM.from_pretrained(TRANSLATION_ID, cache_dir=MODEL_CACHE, local_files_only=local_only, revision=revision)
     translator.eval()
@@ -488,13 +481,22 @@ def pinned_model_revision(model_id: str) -> str | None:
     return revision if isinstance(revision, str) and re.fullmatch(r"[a-f0-9]{40}", revision) else None
 
 
+def required_model_revision(model_id: str) -> str:
+    revision = pinned_model_revision(model_id)
+    if revision is None:
+        raise RuntimeError(f"The pinned revision for {model_id} is missing or invalid.")
+    return revision
+
+
 def translate_text(torch: Any, tokenizer: Any, model: Any, text: str) -> str:
+    output_limit = 512
     source = tokenizer(text, return_tensors="pt", truncation=False)
     if source["input_ids"].shape[-1] > 512:
         raise Unavailable("A German passage exceeded the translation token limit.")
     with torch.inference_mode():
-        output = model.generate(**source, max_new_tokens=512, num_beams=2)
-    if output.shape[-1] >= 512 and output[0, -1].item() != tokenizer.eos_token_id:
+        output = model.generate(**source, max_new_tokens=output_limit, num_beams=2)
+    # Marian prepends a decoder start token and can force EOS at the generation limit.
+    if output.shape[-1] > output_limit:
         raise Unavailable("A German translation exceeded the output limit.")
     translated = tokenizer.decode(output[0], skip_special_tokens=True)
     if not translated.strip():
@@ -514,155 +516,189 @@ def classify(torch: Any, tokenizer: Any, model: Any, text: str) -> dict[str, Any
     return {"label": max(pairs, key=pairs.get), "scores": pairs}
 
 
-def recover_interrupted(db: sqlite3.Connection) -> None:
-    db.execute("UPDATE analysis_jobs SET status='queued', error='', updated_at=? WHERE status IN ('fetching','extracting','translating','classifying')",
-               (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),))
-    db.commit()
+def _check_deadline(deadline: float) -> None:
+    if time.monotonic() >= deadline:
+        raise TimeoutError("One-hour report deadline reached")
+
+
+def _token_count(tokenizer: Any, text: str) -> int:
+    encoded = tokenizer(text, add_special_tokens=False, truncation=False)
+    input_ids = encoded["input_ids"]
+    shape = getattr(input_ids, "shape", None)
+    if shape:
+        return int(shape[-1])
+    if input_ids and isinstance(input_ids[0], (list, tuple)):
+        return len(input_ids[0])
+    return len(input_ids)
+
+
+def _bounded_chunks(tokenizer: Any, text: str, max_tokens: int) -> list[str]:
+    if _token_count(tokenizer, text) <= max_tokens:
+        return [text]
+    chunks = chunk_text(tokenizer, text, max_tokens)
+    if "".join(chunks) != text:
+        raise Unavailable("A filing excerpt could not be split without losing text.")
+    output = []
+    for chunk in chunks:
+        if _token_count(tokenizer, chunk) <= max_tokens:
+            output.append(chunk)
+        elif len(chunk) > 1:
+            middle = len(chunk) // 2
+            output.extend(_bounded_chunks(tokenizer, chunk[:middle], max_tokens))
+            output.extend(_bounded_chunks(tokenizer, chunk[middle:], max_tokens))
+        else:
+            raise Unavailable("A filing excerpt exceeds the local model token limit.")
+    return output
+
+
+def _valid_classification(result: Any) -> dict[str, float]:
+    labels = ("positive", "negative", "neutral")
+    if not isinstance(result, dict) or result.get("label") not in labels:
+        raise ValueError("The sentiment model returned an invalid label.")
+    scores = result.get("scores")
+    if not isinstance(scores, dict) or set(scores) != set(labels):
+        raise ValueError("The sentiment model returned incomplete probabilities.")
+    probabilities = {}
+    for label in labels:
+        value = scores[label]
+        if isinstance(value, bool) or not isinstance(value, numbers.Real):
+            raise ValueError("The sentiment model returned invalid probabilities.")
+        probability = float(value)
+        if not math.isfinite(probability) or not 0 <= probability <= 1:
+            raise ValueError("The sentiment model returned invalid probabilities.")
+        probabilities[label] = probability
+    if not math.isclose(sum(probabilities.values()), 1.0, rel_tol=1e-4, abs_tol=1e-4):
+        raise ValueError("The sentiment model returned invalid probabilities.")
+    if result["label"] != max(probabilities, key=probabilities.get):
+        raise ValueError("The sentiment model label does not match its probabilities.")
+    return probabilities
+
+
+def prepare_report_excerpts(excerpts, filing_languages, progress, deadline):
+    """Translate and classify selected excerpts, retaining their exact source keys."""
+    required = {"filingId", "anchor", "start", "end", "text"}
+    normalized = []
+    keys = set()
+    for excerpt in excerpts:
+        if not isinstance(excerpt, dict) or not required <= excerpt.keys():
+            raise ValueError("A report excerpt is incomplete.")
+        filing_id, anchor = excerpt["filingId"], excerpt["anchor"]
+        start, end, text = excerpt["start"], excerpt["end"], excerpt["text"]
+        if (
+            not isinstance(filing_id, str) or not filing_id
+            or not isinstance(anchor, str) or not anchor
+            or isinstance(start, bool) or not isinstance(start, int) or start < 0
+            or isinstance(end, bool) or not isinstance(end, int) or end <= start
+            or not isinstance(text, str) or not text.strip()
+        ):
+            raise ValueError("A report excerpt is incomplete.")
+        language = filing_languages.get(filing_id)
+        if language not in ("en", "de"):
+            raise ValueError("A selected filing has no supported source language.")
+        key = (filing_id, anchor, start, end)
+        if key in keys:
+            raise ValueError("Report excerpt keys must be unique.")
+        keys.add(key)
+        normalized.append((key, filing_id, text, language))
+    if not normalized:
+        return {}, {}
+
+    _check_deadline(deadline)
+    import torch
+
+    torch.set_num_threads(4)
+    try:
+        torch.set_num_interop_threads(1)
+    except RuntimeError:
+        # PyTorch allows this only before its first parallel operation.
+        pass
+    if hasattr(torch.backends, "mkldnn"):
+        torch.backends.mkldnn.enabled = True
+
+    prepared = {}
+    translation_revision = None
+    translator = translator_tokenizer = None
+    german_filings = dict.fromkeys(
+        filing_id for _, filing_id, _, language in normalized if language == "de"
+    )
+    if german_filings:
+        try:
+            for filing_id in german_filings:
+                _check_deadline(deadline)
+                if progress:
+                    progress("translating", filing_id)
+                if translator is None:
+                    translator, translator_tokenizer = ensure_translation(torch, None, None)
+                    translation_revision = model_revision(translator, TRANSLATION_ID)
+                for key, current_id, text, language in normalized:
+                    if current_id != filing_id or language != "de":
+                        continue
+                    translated = []
+                    for part in _bounded_chunks(translator_tokenizer, text, 448):
+                        _check_deadline(deadline)
+                        english_part = translate_text(
+                            torch, translator_tokenizer, translator, part
+                        )
+                        if not isinstance(english_part, str) or not english_part.strip():
+                            raise Unavailable("A German report excerpt could not be translated.")
+                        translated.append(english_part.strip())
+                    if not translated:
+                        raise Unavailable("A German report excerpt could not be translated.")
+                    prepared[key] = " ".join(translated)
+        finally:
+            translator = translator_tokenizer = None
+            gc.collect()
+
+    _check_deadline(deadline)
+    classifier_tokenizer, classifier = load_classifier()
+    classified = {}
+    try:
+        classifier_revision = model_revision(classifier, FINBERT_ID)
+        notified = set()
+        for key, filing_id, text, language in normalized:
+            _check_deadline(deadline)
+            if filing_id not in notified:
+                if progress:
+                    progress("classifying", filing_id)
+                notified.add(filing_id)
+            english = prepared[key] if language == "de" else None
+            sentiment_text = english if english is not None else text
+            totals = dict.fromkeys(("positive", "negative", "neutral"), 0.0)
+            token_total = 0
+            for part in _bounded_chunks(classifier_tokenizer, sentiment_text, 480):
+                _check_deadline(deadline)
+                weight = _token_count(classifier_tokenizer, part)
+                if weight <= 0:
+                    raise ValueError("A report excerpt contains no classifiable tokens.")
+                probabilities = _valid_classification(
+                    classify(torch, classifier_tokenizer, classifier, part)
+                )
+                for label, probability in probabilities.items():
+                    totals[label] += probability * weight
+                token_total += weight
+            if token_total <= 0:
+                raise ValueError("A report excerpt contains no classifiable tokens.")
+            average = {
+                label: float(value / token_total) for label, value in totals.items()
+            }
+            classified[key] = {
+                "label": max(average, key=average.get),
+                "probabilities": average,
+                "english": english,
+            }
+            _check_deadline(deadline)
+    finally:
+        classifier = classifier_tokenizer = None
+        gc.collect()
+
+    return classified, {
+        "model": FINBERT_ID,
+        "finbertRevision": classifier_revision,
+        "translationModel": TRANSLATION_ID if german_filings else None,
+        "translationRevision": translation_revision,
+    }
 
 
 def model_revision(model: Any, model_id: str) -> str:
     revision = getattr(getattr(model, "config", None), "_commit_hash", None)
-    if revision:
-        return str(revision)
-    return pinned_model_revision(model_id) or "resolved-at-runtime"
-
-
-def process(db: sqlite3.Connection, job: sqlite3.Row, models: list[Any]) -> None:
-    job_id = job["id"]
-    SOURCE_DIR.mkdir(parents=True, exist_ok=True)
-    TEMP_DIR.mkdir(parents=True, exist_ok=True)
-    source_tmp = TEMP_DIR / f"{job_id}.{uuid.uuid4().hex}.source"
-    result_tmp = TEMP_DIR / f"{job_id}.{uuid.uuid4().hex}.json"
-    source_path = SOURCE_DIR / f"{job_id}.source"
-    result_path = SOURCE_DIR / f"{job_id}.result.json"
-    try:
-        upload = db.execute("SELECT * FROM analysis_uploads WHERE job_id=?", (job_id,)).fetchone()
-        if upload:
-            path = UPLOAD_DIR / f"{job_id}.upload"
-            if path.stat().st_size > MAX_DOWNLOAD:
-                raise Unavailable("The uploaded document exceeds the 25 MiB limit.")
-            original = path.read_bytes()
-            if hashlib.sha256(original).hexdigest() != upload["sha256"]:
-                raise Unavailable("The uploaded document failed its integrity check.")
-            text, document_urls = extract_document(original, upload["content_type"]), []
-            needs_translation = upload["language"] != "en"
-        else:
-            original, text, document_urls = filing_text(job)
-            needs_translation = job["market"] == "DE" and german_publication(original).get("language") != "en"
-        source_tmp.write_bytes(original)
-        db.execute("UPDATE analysis_jobs SET status='extracting', updated_at=? WHERE id=?", (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), job_id))
-        db.commit()
-        raw_passages = paragraphs(text)
-        translation_revision = None
-        prepared = []
-        if needs_translation:
-            db.execute("UPDATE analysis_jobs SET status='translating',updated_at=? WHERE id=?",(time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),job_id));db.commit()
-            models[1],models[2]=None,None
-            gc.collect()
-            models[3],models[4]=ensure_translation(models[0],models[3],models[4])
-            translation_revision=model_revision(models[3],TRANSLATION_ID)
-            for index,paragraph in enumerate(raw_passages):
-                for part in chunk_text(models[4],paragraph,448):
-                    prepared.append((index,part,translate_text(models[0],models[4],models[3],part)))
-            models[3],models[4]=None,None
-            gc.collect()
-            models[1],models[2]=load_classifier()
-        else:
-            models[3],models[4]=None,None
-            gc.collect()
-            for index,paragraph in enumerate(raw_passages):
-                for part in chunk_text(models[1],paragraph,480):prepared.append((index,part,None))
-        torch,fin_tokenizer,classifier,_,_=models
-        results=[]
-        db.execute("UPDATE analysis_jobs SET status='classifying',updated_at=? WHERE id=?",(time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),job_id));db.commit()
-        for index,part,translation in prepared:
-            sentiment_parts=chunk_text(fin_tokenizer,translation) if translation else [part]
-            for sentiment_text in sentiment_parts:
-                results.append({"index":index,"original":part,"translation":translation if len(sentiment_parts)==1 else sentiment_text if translation else None,
-                                "sentiment":classify(torch,fin_tokenizer,classifier,sentiment_text)})
-        payload = {
-            "market": job["market"], "title": job["title"],
-            "source": {"url": job["filing_url"], "documents": document_urls, "cik": job["cik"], "accession": job["accession"], "formType": job["form_type"],
-                       "retrieval": "manual_upload" if upload else "issuer" if any(urlsplit(url).hostname != urlsplit(job["filing_url"]).hostname for url in document_urls) else "registry" if job["market"] == "DE" else "publisher",
-                       "upload": {"filename": upload["filename"], "sha256": upload["sha256"], "language": upload["language"], "user_supplied": True} if upload else None},
-            "model": FINBERT_ID,
-            "model_revision": model_revision(classifier, FINBERT_ID), "translation_model": TRANSLATION_ID if needs_translation else None,
-            "translation_revision": translation_revision,
-            "sentiment_kind": "financial sentiment; not financial bias", "passages": results,
-            "coverage": {"extracted_characters": len(text), "passages": len(results), "complete_extraction": True}
-        }
-        result_tmp.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-        artifact_bytes = source_tmp.stat().st_size + result_tmp.stat().st_size
-        if not prune_for(db, artifact_bytes, job_id):
-            raise Unavailable("The 25 GiB analysis storage limit is full.")
-        os.replace(source_tmp, source_path)
-        os.replace(result_tmp, result_path)
-        set_status(db, job_id, "complete", result_path=result_path.name, artifact_bytes=artifact_bytes)
-        if upload:
-            (UPLOAD_DIR / f"{job_id}.upload").unlink(missing_ok=True)
-            db.execute("DELETE FROM analysis_uploads WHERE job_id=?", (job_id,))
-            db.commit()
-    finally:
-        source_tmp.unlink(missing_ok=True)
-        result_tmp.unlink(missing_ok=True)
-
-
-def run() -> None:
-    import torch
-    if hasattr(torch.backends, "mkldnn"):
-        torch.backends.mkldnn.enabled = True
-    db = open_db()
-    # An interrupted model call is safe to repeat because outputs publish atomically.
-    recover_interrupted(db)
-    SOURCE_DIR.mkdir(parents=True, exist_ok=True)
-    TEMP_DIR.mkdir(parents=True, exist_ok=True)
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    uploaded = {row[0] for row in db.execute("SELECT job_id FROM analysis_uploads")}
-    for path in UPLOAD_DIR.glob("*.upload"):
-        if path.stem not in uploaded and path.stat().st_mtime < time.time() - 3600:
-            path.unlink(missing_ok=True)
-    retained = {row[0] for row in db.execute("SELECT id FROM analysis_jobs WHERE status='complete'").fetchall()}
-    for path in SOURCE_DIR.iterdir():
-        if path.name.endswith('.source') or path.name.endswith('.result.json'):
-            if path.name.split('.', 1)[0] not in retained:
-                path.unlink(missing_ok=True)
-        elif path.is_file():
-            path.unlink(missing_ok=True)
-    for path in TEMP_DIR.iterdir():
-        if path.is_file():
-            path.unlink(missing_ok=True)
-    models = list(load_models())
-    while True:
-        job = claim(db)
-        if not job:
-            if '--once' in sys.argv:
-                return
-            time.sleep(2)
-            continue
-        try:
-            process(db, job, models)
-        except Unavailable as error:
-            (SOURCE_DIR / f"{job['id']}.source").unlink(missing_ok=True)
-            (SOURCE_DIR / f"{job['id']}.result.json").unlink(missing_ok=True)
-            discard_upload(db, job["id"])
-            set_status(db, job["id"], "unavailable", error=str(error)[:300])
-        except Exception as error:
-            (SOURCE_DIR / f"{job['id']}.source").unlink(missing_ok=True)
-            (SOURCE_DIR / f"{job['id']}.result.json").unlink(missing_ok=True)
-            discard_upload(db, job["id"])
-            stage = db.execute("SELECT status FROM analysis_jobs WHERE id=?", (job["id"],)).fetchone()[0]
-            set_status(db, job["id"], "failed", error=f"Local analysis failed during {stage} ({type(error).__name__}). See worker logs for details.")
-            print(f"Analysis job {job['id']} failed during {stage}.", file=sys.stderr, flush=True)
-            traceback.print_exc()
-        if '--once' in sys.argv:
-            return
-
-
-def discard_upload(db: sqlite3.Connection, job_id: str) -> None:
-    (UPLOAD_DIR / f"{job_id}.upload").unlink(missing_ok=True)
-    db.execute("DELETE FROM analysis_uploads WHERE job_id=?", (job_id,))
-    db.commit()
-
-
-if __name__ == "__main__":
-    run()
+    return str(revision) if revision else required_model_revision(model_id)

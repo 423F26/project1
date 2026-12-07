@@ -54,3 +54,8 @@ Eigenkapital zum Periodenende: 41 Mio. EUR
 
 Erläuterungen
 Das Darlehen von 19 Mio. EUR stammt aus einer fiktiven revolvierenden Kreditlinie; in diesem Beispiel wird keine Fälligkeit innerhalb von zwölf Monaten angenommen. Die Forderungen von 17 Mio. EUR sind abzüglich einer fiktiven Wertberichtigung ausgewiesen. Es handelt sich weder um eine Registerveröffentlichung noch um eine regulatorische Einreichung.
+
+Managementkommentar
+"Der Materialaufwand sank auf 57 Mio. EUR gegenüber 60 Mio. EUR im Vorjahr."
+"Der Materialaufwand stieg tatsächlich von 48 Mio. EUR auf 57 Mio. EUR (+18,75 %)."
+"Die Verbindlichkeiten aus Lieferungen und Leistungen stiegen von 8 Mio. EUR auf 9 Mio. EUR; die Kapitalflussrechnung weist für ihre Zunahme 0 Mio. EUR aus."
