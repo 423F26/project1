@@ -54,3 +54,6 @@ Ending shareholders' equity: 60 million USD
 
 Notes
 The 24 million USD debt balance is due under a fictional revolving facility; no maturity within twelve months is assumed in this example. The 23 million USD receivable balance is presented net of the fictional expected-credit-loss allowance. No amount is represented as a market quotation or regulator filing.
+
+Management commentary
+"On an annualized basis, like-for-like revenue grew 20%: six-month 2026 revenue of 72 million USD implies 144 million USD, versus full-year 2025 revenue of 120 million USD."

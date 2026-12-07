@@ -24,3 +24,23 @@ test('accessible PDF text preserves source characters without repeating overlapp
   assert.equal(context.extractedPageText(anchors, 2), 'A different page.');
   assert.equal(context.extractedPageText(anchors, 3), '');
 });
+
+test('PDF and HTML viewers request the report-pinned source bytes', () => {
+  const source = readFileSync(require.resolve('../public/viewer.js'), 'utf8'),
+    setup = source.slice(0, source.indexOf('let frame')),
+    id = 'a'.repeat(64),
+    reportId = '12345678-1234-1234-1234-123456789abc',
+    sourceHash = 'b'.repeat(64);
+  for (const kind of ['pdf', 'html']) {
+    const context = vm.createContext({
+      pageData: { id, reportId, sourceHash, kind },
+      document: { getElementById: () => ({}) },
+      location: { search: '' },
+      URLSearchParams,
+    });
+    assert.equal(
+      vm.runInContext(`${setup}; source`, context),
+      `/documents/${id}/source?report=${reportId}&sourceHash=${sourceHash}`,
+    );
+  }
+});

@@ -15,6 +15,9 @@ const { seed } = require('../demo/seed');
 const root = join(__dirname, '..');
 const sourceDir = join(root, 'demo', 'sources');
 const NAME = 'GLSB Productions, Inc.';
+const PROVENANCE =
+  'Illustrative sentiment and manually prepared review of fictional filings; no models were run.';
+const expectedScores = [85, 52, 40, 73, 37, 60];
 const publisherRequests = [];
 
 test('normal server startup preloads GLSB without a separate command', () => {
@@ -134,8 +137,14 @@ test('GLSB demo seed is idempotent, searchable in both markets, and serves persi
         const reports = db.prepare('SELECT * FROM report_runs ORDER BY id').all();
         assert.equal(reports.length, 6);
         assert.deepEqual(new Set(reports.map((report) => report.primary_id)), new Set(initial.filings));
-        for (const report of reports) {
+        for (const [index, report] of reports.entries()) {
           const payload = JSON.parse(report.payload);
+          assert.equal(report.pipeline_version, 2);
+          assert.equal(payload.version, 2);
+          assert.equal(payload.preprocessing.status, 'illustrative');
+          assert.ok(payload.filings.every((filing) =>
+            /^[a-f0-9]{64}$/.test(filing.source.sha256) &&
+            ['en', 'de'].includes(filing.source.language)));
           const reviewedDocuments = payload.filings.map((filing) =>
             JSON.parse(readFileSync(join(dataDir, 'library', `${filing.id}.anchors.json`), 'utf8')),
           );
@@ -147,8 +156,9 @@ test('GLSB demo seed is idempotent, searchable in both markets, and serves persi
             rejected: 0,
             complete: true,
           });
-          assert.equal(payload.score, 100);
-          assert.deepEqual(payload.findings, []);
+          assert.equal(payload.score, expectedScores[index]);
+          assert.ok(payload.limits.en.includes(PROVENANCE));
+          assert.ok(payload.findings.length);
           for (const key of ['summary', 'changes', 'findings', 'risks'])
             for (const item of payload[key])
               for (const evidence of item.evidence || []) {
@@ -163,6 +173,20 @@ test('GLSB demo seed is idempotent, searchable in both markets, and serves persi
                   `Invalid evidence in ${report.id}: ${evidence.quote}`,
                 );
               }
+          if (payload.sentimentExamples) {
+            assert.equal(payload.sentimentExamples.provenance, PROVENANCE);
+            assert.equal(payload.sentimentExamples.model, null);
+            assert.equal(payload.sentimentExamples.coverage.complete_extraction, false);
+            for (const passage of payload.sentimentExamples.passages) {
+              assert.ok(passage.sentiment.label);
+              assert.deepEqual(
+                Object.keys(passage.sentiment.scores).sort(),
+                ['negative', 'neutral', 'positive'],
+              );
+              assert.ok(Math.abs(Object.values(passage.sentiment.scores).reduce((a, b) => a + b, 0) - 1) < 0.000001);
+              assert.ok(passage.evidence.every((item) => item.quote && item.anchor));
+            }
+          }
         }
         assert.equal(db.prepare("SELECT COUNT(*) AS n FROM company_filings WHERE url LIKE 'https://%' OR cik<>'' OR accession<>''").get().n, 0);
     } finally {
@@ -219,12 +243,14 @@ test('GLSB demo seed is idempotent, searchable in both markets, and serves persi
         assert.match(page.body, new RegExp(`<html lang="${lang}">`));
         assert.match(page.body, /Saved reports|Gespeicherte Berichte/);
         assert.match(page.body, /id="run" class="primary-action" disabled>/);
+        const score = market === 'US' ? 40 : 60;
         assert.match(
           page.body,
           lang === 'de'
-            ? /Vorläufiger Bias-Score für das erfasste Material: 100\/100/
-            : /Preliminary bias score for covered material: 100\/100/,
+            ? new RegExp(`Vorläufiger Bias-Score für das erfasste Material: ${score}/100`)
+            : new RegExp(`Preliminary bias score for covered material: ${score}/100`),
         );
+        assert.ok(page.body.includes(PROVENANCE));
         assert.match(
           page.body,
           lang === 'de'
@@ -236,8 +262,32 @@ test('GLSB demo seed is idempotent, searchable in both markets, and serves persi
             page.body,
             /Wert: Zahlungsmittel 17; Verbindlichkeiten 10; Darlehen 19 · Einheit: Mio\. EUR/,
           );
-        assert.match(page.body, new RegExp(`/documents/[a-f0-9]{64}\\?report=[a-f0-9-]{36}&amp;lang=${lang}`));
+        assert.match(page.body, new RegExp(`/documents/[a-f0-9]{64}\\?report=[a-f0-9-]{36}&amp;sourceHash=[a-f0-9]{64}&amp;lang=${lang}`));
         if (market === 'US') assert.doesNotMatch(page.body, /CIK/);
+      }
+      const annualReview = await request(
+        server,
+        `/companies/${match.companyId}?report=${market === 'US' ? initial.reports[1] : initial.reports[4]}&lang=en`,
+      );
+      assert.equal(annualReview.status, 200);
+      assert.ok(annualReview.body.includes(PROVENANCE));
+      assert.match(annualReview.body, /Illustrative example/);
+      const exampleUrl = /Illustrative example.*?<blockquote><a href="([^"]+)"/s.exec(annualReview.body)[1]
+        .replaceAll('&amp;', '&');
+      const exampleViewer = await request(server, exampleUrl);
+      assert.equal(exampleViewer.status, 200);
+      assert.match(exampleViewer.body, /Illustrative sentiment example/);
+      assert.match(
+        annualReview.body,
+        /Probabilities: positive 0\.86 · negative 0\.03 · neutral 0\.11/,
+      );
+      if (market === 'US') {
+        assert.match(annualReview.body, /0\.86\/0\.03\/0\.11/);
+        assert.match(annualReview.body, /Preliminary bias score for covered material: 52\/100/);
+      } else {
+        assert.match(annualReview.body, /0\.86\/0\.03\/0\.11/);
+        assert.match(annualReview.body, /0\.04\/0\.04\/0\.92/);
+        assert.match(annualReview.body, /Tone is not a verdict/);
       }
       assert.equal(publisherRequests.length, requestsBeforeBrowse);
     }
@@ -350,4 +400,142 @@ test('seed preserves quota-pruned report and remains restartable', () => {
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test('seed upgrades recognized v1 files, retries an interrupted migration, and repeats cleanly', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'glsb-upgrade-'));
+  const dataDir = join(directory, 'analysis');
+  try {
+    const initial = seed({ dataDir });
+    const library = join(dataDir, 'library');
+    const db = new DatabaseSync(join(dataDir, 'analysis.sqlite'));
+    try {
+      for (const [index, file] of [
+        'us-annual-2024.txt',
+        'us-annual-2025.txt',
+        'us-interim-2026.txt',
+        'de-annual-2024.txt',
+        'de-annual-2025.txt',
+        'de-interim-2026.txt',
+      ].entries()) {
+        const source = readFileSync(join(sourceDir, file), 'utf8');
+        const sections = source.trim().split(/\n\s*\n/);
+        const legacy = `${sections.slice(0, -1).join('\n\n')}\n`;
+        const legacyAnchors = legacy
+          .trim()
+          .split(/\n\s*\n/)
+          .map((section, anchorIndex) => ({
+            id: `section-${anchorIndex}`,
+            reference: `Section ${anchorIndex + 1}`,
+            text: section.replace(/\s+/g, ' ').trim(),
+            period: [
+              '2024-12-31',
+              '2025-12-31',
+              '2026-06-30',
+              '2024-12-31',
+              '2025-12-31',
+              '2026-06-30',
+            ][index],
+          }));
+        const anchorBytes = Buffer.from(`${JSON.stringify(legacyAnchors, null, 2)}\n`);
+        writeFileSync(join(library, `${initial.filings[index]}.source`), legacy);
+        writeFileSync(join(library, `${initial.filings[index]}.anchors.json`), anchorBytes);
+        db.prepare('UPDATE library_documents SET artifact_bytes=? WHERE filing_id=?')
+          .run(Buffer.byteLength(legacy) + anchorBytes.length, initial.filings[index]);
+      }
+      db.exec(`
+        DROP TABLE glsb_seed_migrations;
+        ALTER TABLE report_runs DROP COLUMN pipeline_version;
+        ALTER TABLE report_runs DROP COLUMN upload_ids;
+        UPDATE library_documents SET provenance='{"fictional":true,"local":true,"documents":[]}';
+      `);
+    } finally {
+      db.close();
+    }
+
+    const interruptedSources = join(directory, 'interrupted-sources');
+    cpSync(sourceDir, interruptedSources, { recursive: true });
+    const lastSource = join(interruptedSources, 'de-interim-2026.txt');
+    writeFileSync(lastSource, `${readFileSync(lastSource, 'utf8')}Unrecognized change.\n`);
+    assert.throws(
+      () => seed({ dataDir, sourceDir: interruptedSources }),
+      /Unsafe or incomplete fictional source/,
+    );
+    assert.match(
+      readFileSync(join(library, `${initial.filings[0]}.source`), 'utf8'),
+      /Management commentary/,
+    );
+    assert.doesNotMatch(
+      readFileSync(join(library, `${initial.filings[5]}.source`), 'utf8'),
+      /Managementkommentar/,
+    );
+
+    assert.deepEqual(seed({ dataDir }), initial);
+    assert.deepEqual(seed({ dataDir }), initial);
+    const check = new DatabaseSync(join(dataDir, 'analysis.sqlite'), { readOnly: true });
+    try {
+      assert.deepEqual(
+        check.prepare('SELECT version FROM glsb_seed_migrations ORDER BY version').all()
+          .map(({ version }) => version),
+        [1, 2],
+      );
+      assert.equal(check.prepare('SELECT COUNT(*) AS n FROM report_runs').get().n, 6);
+    } finally {
+      check.close();
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('seed refuses an unrelated change to a known static report ID', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'glsb-report-conflict-'));
+  try {
+    const initial = seed({ dataDir: directory });
+    const db = new DatabaseSync(join(directory, 'analysis.sqlite'));
+    try {
+      db.prepare("UPDATE report_runs SET payload='{}' WHERE id=?").run(initial.reports[0]);
+    } finally {
+      db.close();
+    }
+    assert.throws(() => seed({ dataDir: directory }), /conflicting report_runs/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('static sentiment examples keep probabilities, labels, exact source quotes, and caveats', () => {
+  const reports = JSON.parse(readFileSync(join(root, 'demo', 'reports.json'), 'utf8'));
+  const [misleadingCost, payables, accurateCost] =
+    reports[4].payload.sentimentExamples.passages;
+  assert.deepEqual(misleadingCost.sentiment, {
+    label: 'positive',
+    scores: { positive: 0.86, negative: 0.03, neutral: 0.11 },
+  });
+  assert.deepEqual(payables.sentiment, {
+    label: 'neutral',
+    scores: { positive: 0.04, negative: 0.04, neutral: 0.92 },
+  });
+  assert.equal(accurateCost.sentiment.label, 'negative');
+  assert.equal(
+    reports[4].payload.findings.some((finding) =>
+      finding.evidence.some((item) =>
+        item.quote.includes('Der Materialaufwand stieg tatsächlich'),
+      ),
+    ),
+    false,
+  );
+  assert.equal(reports[1].payload.sentimentExamples.passages[0].sentiment.label, 'positive');
+  assert.ok(reports[1].payload.limits.en.includes('tone is not a bias verdict'));
+  assert.equal(
+    reports[1].payload.findings.some((finding) =>
+      finding.evidence.some((item) =>
+        item.quote.startsWith('Revenue increased from 100 million USD'),
+      ),
+    ),
+    false,
+  );
+  assert.ok(reports[4].payload.limits.en.includes('Tone is not a verdict.'));
+  assert.ok(reports[4].payload.limits.de.includes('Der Ton ist kein Urteil.'));
+  assert.ok(reports[4].payload.limits.en.includes(PROVENANCE));
 });

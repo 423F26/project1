@@ -54,3 +54,7 @@ Eigenkapital zum Periodenende: 46 Mio. EUR
 
 Erläuterungen
 Das Darlehen von 19 Mio. EUR stammt aus einer fiktiven revolvierenden Kreditlinie; in diesem Beispiel wird keine Fälligkeit innerhalb von zwölf Monaten angenommen. Die Forderungen von 19 Mio. EUR sind abzüglich einer fiktiven Wertberichtigung ausgewiesen. Es handelt sich weder um eine Registerveröffentlichung noch um eine regulatorische Einreichung.
+
+Managementkommentar
+"Eine weitere Ausschüttung in Höhe von 5 Mio. EUR im zweiten Halbjahr ist gesichert."
+Hinweis: "Eine weitere Ausschüttung ist noch nicht beschlossen und hängt von der Liquiditätsentwicklung ab."

@@ -29,6 +29,48 @@ ANCHORS = {
     },
 }
 
+def create_report_schema(db):
+    db.executescript(Path(worker.__file__).with_name("analysis-schema.sql").read_text())
+    columns = {row["name"] for row in db.execute("PRAGMA table_info(report_runs)")}
+    if "pipeline_version" not in columns:
+        db.execute("ALTER TABLE report_runs ADD COLUMN pipeline_version INTEGER NOT NULL DEFAULT 1")
+    if "upload_ids" not in columns:
+        db.execute("ALTER TABLE report_runs ADD COLUMN upload_ids TEXT NOT NULL DEFAULT '{}'")
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS report_uploads ("
+        "id TEXT PRIMARY KEY, failed_run_id TEXT NOT NULL REFERENCES report_runs(id), "
+        "filing_id TEXT NOT NULL REFERENCES company_filings(id), run_id TEXT REFERENCES report_runs(id), "
+        "filename TEXT NOT NULL, content_type TEXT NOT NULL, language TEXT NOT NULL, "
+        "sha256 TEXT NOT NULL, size INTEGER NOT NULL, created_at TEXT NOT NULL, "
+        "UNIQUE(run_id, filing_id))"
+    )
+
+
+def fake_prepare_report_excerpts(excerpts, filing_languages, progress, deadline):
+    classified = {}
+    for excerpt in excerpts:
+        fid = excerpt["filingId"]
+        if filing_languages[fid] == "de":
+            progress("translating", fid)
+        progress("classifying", fid)
+        classified[(fid, excerpt["anchor"], excerpt["start"], excerpt["end"])] = {
+            "label": "neutral",
+            "probabilities": {"positive": 0.15, "negative": 0.15, "neutral": 0.7},
+            "english": "Translated: " + excerpt["text"] if filing_languages[fid] == "de" else None,
+        }
+    return classified, {
+        "finbertRevision": "1" * 40,
+        "translationRevision": "2" * 40 if "de" in filing_languages.values() else None,
+    }
+
+
+def retrieved(anchors, language="en"):
+    return anchors, {
+        "language": language,
+        "sha256": "a" * 64,
+        "extraction_gaps": False,
+    }
+
 
 def evidence(fid="a", quote="Revenue increased to 120 million USD in 2026."):
     return {"filingId": fid, "anchor": "page-1", "quote": quote}
@@ -52,7 +94,7 @@ def finding(**kwargs):
 def report_db():
     db = sqlite3.connect(":memory:")
     db.row_factory = sqlite3.Row
-    db.executescript(Path(worker.__file__).with_name("analysis-schema.sql").read_text())
+    create_report_schema(db)
     db.execute("INSERT INTO companies VALUES('company','US','1','Example','')")
     db.execute(
         "INSERT INTO company_filings(id,company_id,source_key,market,url,title) "
@@ -67,6 +109,35 @@ def report_db():
 
 
 class ReportTests(unittest.TestCase):
+    def setUp(self):
+        self.prepare_patch = patch.object(
+            worker.legacy, "prepare_report_excerpts", fake_prepare_report_excerpts
+        )
+        self.prepare_patch.start()
+
+    def tearDown(self):
+        self.prepare_patch.stop()
+
+    def test_worker_claims_only_v2_report_runs(self):
+        db = sqlite3.connect(":memory:")
+        db.row_factory = sqlite3.Row
+        create_report_schema(db)
+        db.execute("INSERT INTO companies VALUES('company','US','1','Example','')")
+        for version in (1, 2):
+            db.execute(
+                "INSERT INTO report_runs(id,company_id,primary_id,filing_ids,pipeline_version,status,stage,created_at) "
+                "VALUES(?, 'company', 'a', '[\"a\"]', ?, 'queued', 'queued', ?)",
+                (f"v{version}", version, f"2026-01-0{version}"),
+            )
+        db.commit()
+        claimed = []
+        with (
+            patch.object(worker.legacy, "open_db", return_value=db),
+            patch.object(worker, "process_report", side_effect=lambda _db, run: claimed.append(run["id"])),
+        ):
+            self.assertTrue(worker.run_once())
+        self.assertEqual(claimed, ["v2"])
+
     def test_model_client_constrains_report_collections_and_rejects_token_limit(self):
         with tempfile.TemporaryDirectory() as directory:
             model = Path(directory) / "model.gguf"
@@ -359,9 +430,7 @@ class ReportTests(unittest.TestCase):
     ):
         db = sqlite3.connect(":memory:")
         db.row_factory = sqlite3.Row
-        db.executescript(
-            (Path(worker.__file__).with_name("analysis-schema.sql")).read_text()
-        )
+        create_report_schema(db)
         db.execute("INSERT INTO companies VALUES('company','US','1','Example','')")
         db.execute(
             "INSERT INTO company_filings(id,company_id,source_key,market,url,title) VALUES('a','company','US:1:x','US','https://www.sec.gov/example','Report')"
@@ -403,6 +472,49 @@ class ReportTests(unittest.TestCase):
                 ).fetchone()
             )
         db.close()
+
+    def test_storage_quota_counts_staged_uploads(self):
+        db = report_db()
+        self.addCleanup(db.close)
+        db.execute(
+            "INSERT INTO report_uploads VALUES(?,?,?,?,?,?,?,?,?,?)",
+            (
+                "12345678-1234-1234-1234-123456789abc",
+                "run",
+                "a",
+                None,
+                "original.pdf",
+                "application/pdf",
+                "de",
+                "a" * 64,
+                10,
+                "2026-01-01",
+            ),
+        )
+        with patch.object(worker.legacy, "MAX_STORAGE", 10):
+            self.assertEqual(worker.storage_bytes(db), 10)
+            self.assertFalse(worker.reserve(db, 1))
+
+    def test_terminal_report_cleanup_removes_upload_file_and_row_only_after_completion(self):
+        db = report_db()
+        self.addCleanup(db.close)
+        upload_id = "12345678-1234-1234-1234-123456789abc"
+        db.execute(
+            "INSERT INTO report_uploads VALUES(?,?,?,?,?,?,?,?,?,?)",
+            (upload_id, "run", "a", "run", "original.txt", "text/plain", "de", "a" * 64, 4, "2026-01-01"),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            upload_dir = Path(directory)
+            upload = upload_dir / f"{upload_id}.upload"
+            upload.write_bytes(b"test")
+            with patch.object(worker.legacy, "UPLOAD_DIR", upload_dir):
+                worker.legacy.cleanup_report_uploads(db, "run")
+                self.assertTrue(upload.exists())
+                self.assertIsNotNone(db.execute("SELECT 1 FROM report_uploads WHERE id=?", (upload_id,)).fetchone())
+                db.execute("UPDATE report_runs SET status='partial' WHERE id='run'")
+                worker.legacy.cleanup_report_uploads(db, "run")
+            self.assertFalse(upload.exists())
+            self.assertIsNone(db.execute("SELECT 1 FROM report_uploads WHERE id=?", (upload_id,)).fetchone())
 
     def test_xml_view_does_not_treat_markup_as_html(self):
         kind, anchors, gaps = worker.structured_document(
@@ -447,9 +559,7 @@ class ReportTests(unittest.TestCase):
             )
             db = sqlite3.connect(":memory:")
             db.row_factory = sqlite3.Row
-            db.executescript(
-                (Path(worker.__file__).with_name("analysis-schema.sql")).read_text()
-            )
+            create_report_schema(db)
             db.execute("INSERT INTO companies VALUES('company','US','1','Example','')")
             db.execute(
                 "INSERT INTO company_filings(id,company_id,source_key,market,url,title) VALUES('a','company','US:filing','US',?,'Report')",
@@ -493,9 +603,7 @@ class ReportTests(unittest.TestCase):
             )
             db = sqlite3.connect(":memory:")
             db.row_factory = sqlite3.Row
-            db.executescript(
-                (Path(worker.__file__).with_name("analysis-schema.sql")).read_text()
-            )
+            create_report_schema(db)
             db.execute("INSERT INTO companies VALUES('company','US','1','Example','')")
             db.execute(
                 "INSERT INTO company_filings(id,company_id,source_key,market,url,cik,accession,title,form_type) VALUES('a','company','US:index','US',?,'0000000001',?,'Report','10-K')",
@@ -541,7 +649,7 @@ class ReportTests(unittest.TestCase):
             db = sqlite3.connect(":memory:")
             self.addCleanup(db.close)
             db.row_factory = sqlite3.Row
-            db.executescript(Path(worker.__file__).with_name("analysis-schema.sql").read_text())
+            create_report_schema(db)
             index_url = "https://www.sec.gov/Archives/edgar/data/1/000000000226000001/0000000002-26-000001-index.htm"
             db.execute("INSERT INTO companies VALUES('company','US','1','Example','')")
             db.execute(
@@ -588,96 +696,368 @@ class ReportTests(unittest.TestCase):
             self.assertIn("Purchased 500 shares", anchors[0]["text"])
             self.assertEqual(db.execute("SELECT kind FROM library_documents").fetchone()[0], "xml")
 
-    def test_bad_model_responses_do_not_discard_validated_report_sections(self):
+    def test_post_gate_failure_keeps_validated_partial_report(self):
         db = sqlite3.connect(":memory:")
         self.addCleanup(db.close)
         db.row_factory = sqlite3.Row
-        db.executescript(Path(worker.__file__).with_name("analysis-schema.sql").read_text())
+        create_report_schema(db)
         db.execute("INSERT INTO companies VALUES('company','US','1','Example','')")
         db.execute(
             "INSERT INTO company_filings(id,company_id,source_key,market,url,title) "
             "VALUES('a','company','US:filing','US','https://www.sec.gov/example','Report')"
         )
         db.execute(
-            "INSERT INTO report_runs(id,company_id,primary_id,filing_ids,status,stage,created_at) "
-            "VALUES('run','company','a','[\"a\"]','running','starting','2026-01-01')"
+        "INSERT INTO report_runs(id,company_id,primary_id,filing_ids,pipeline_version,status,stage,created_at) "
+        "VALUES('run','company','a','[\"a\"]',2,'running','starting','2026-01-01')"
         )
         good = {**ANCHORS[("a", "page-1")], "id": "page-1"}
-        validated = {
-            "summary": [{"text": B("Revenue increased"), "evidence": [evidence()]}],
-            "findings": [finding()],
-        }
+        validated = {"summary": [], "findings": [finding()], "risks": []}
 
         @contextmanager
         def fake(_deadline):
-            yield Mock(provenance={}, side_effect=[
-                ValueError("truncated"), validated, {"summary": "invalid"},
-                ValueError("out of context"), {"overview": None},
-            ])
+            def generate(_instruction, data):
+                if data["output"] == ["summary", "findings", "risks"]:
+                    return validated
+                if data["output"] == ["summary"]:
+                    raise ValueError("truncated")
+                raise TimeoutError("One-hour report deadline reached")
+
+            yield generate
 
         with (
-            patch.object(worker, "retrieve", return_value=([{**good, "id": "other"}, good], {})),
+            patch.object(worker, "retrieve", return_value=retrieved([{**good, "id": "other"}, good])),
             patch("builtins.print"),
         ):
             worker.process_report(db, db.execute("SELECT * FROM report_runs").fetchone(), fake)
         run = db.execute("SELECT * FROM report_runs").fetchone()
         payload = json.loads(run["payload"])
         self.assertEqual((run["status"], run["stage"]), ("partial", "finished"))
-        self.assertIn("Company assessment was not refreshed (ValueError)", run["error"])
-        self.assertEqual(payload["coverage"]["reviewed"], 1)
+        self.assertIn("deadline", run["error"])
+        self.assertEqual(payload["preprocessing"]["status"], "ready")
+        self.assertEqual(payload["coverage"]["reviewed"], 2)
         self.assertEqual(payload["coverage"]["total"], 2)
-        self.assertEqual(payload["summary"][0]["text"], B("Revenue increased"))
         self.assertEqual(payload["findings"][0]["label"], "potential concern")
-        self.assertIn("3 model requests were skipped", payload["limits"]["en"])
-        self.assertIn("Unternehmensbewertung wurde nicht aktualisiert", payload["limits"]["de"])
 
-    def test_ownership_report_quotes_disclosed_rows_without_model_inference(self):
-        rendered = b"""<html><table><thead><tr><th>Table II - Derivative Securities</th></tr>
-        <tr><th>Amount or Number of Shares</th></tr></thead>
-        <tbody><tr><td>Stock Option</td><td>34,000</td></tr></tbody></table></html>"""
-        raw = b"""<ownershipDocument><nonDerivativeHolding>
-        <securityTitle><value>Common Stock</value></securityTitle>
-        <sharesOwnedFollowingTransaction><value>9,000</value></sharesOwnedFollowingTransaction>
-        </nonDerivativeHolding></ownershipDocument>"""
-        with tempfile.TemporaryDirectory() as directory, patch.object(worker, "LIBRARY", Path(directory)):
-            db = sqlite3.connect(":memory:")
-            self.addCleanup(db.close)
-            db.row_factory = sqlite3.Row
-            db.executescript(Path(worker.__file__).with_name("analysis-schema.sql").read_text())
-            db.execute("INSERT INTO companies VALUES('company','US','1','Example','')")
-            retrieved = {}
-            for fid, data, period in [("a", rendered, "2026-06-18"), ("b", raw, "2026-03-18")]:
-                db.execute(
-                    "INSERT INTO company_filings(id,company_id,source_key,market,url,title,form_type,report_date) "
-                    "VALUES(?,'company',?,'US','https://www.sec.gov/example','Ownership report','4',?)",
-                    (fid, fid, period),
+    def test_english_source_skips_translation_and_saves_only_compact_sentiment(self):
+        db = report_db()
+        self.addCleanup(db.close)
+        anchor = {
+            "id": "page-0",
+            "start": 0,
+            "text": "Revenue remained stable during the reported financial year.",
+            "reference": "Page 1",
+            "period": "2026",
+        }
+        progress_stages = []
+
+        def prepare(excerpts, languages, progress, _deadline):
+            self.assertEqual(languages, {"a": "en"})
+            result = {}
+            for excerpt in excerpts:
+                self.assertEqual(
+                    set(excerpt), {"filingId", "anchor", "start", "end", "text"}
                 )
-                (Path(directory) / (fid + ".source")).write_bytes(data)
-                _, anchors, _ = worker.structured_document(data, worker.extract_stored_source(data), period)
-                retrieved[fid] = (anchors, {})
-            db.execute(
-                "INSERT INTO report_runs(id,company_id,primary_id,prior_id,filing_ids,status,stage,created_at) "
-                "VALUES('run','company','a','b','[\"a\",\"b\"]','running','starting','2026-06-20')"
+                progress_stages.append("classifying")
+                progress("classifying", "a")
+                result[("a", excerpt["anchor"], excerpt["start"], excerpt["end"])] = {
+                    "label": "neutral",
+                    "probabilities": {
+                        "positive": 0.1,
+                        "negative": 0.2,
+                        "neutral": 0.7,
+                    },
+                    "english": None,
+                }
+            return result, {"finbertRevision": "1" * 40}
+
+        @contextmanager
+        def fake(_deadline):
+            def generate(_instruction, content):
+                if "reportId" in content:
+                    return {"overview": B("Reviewed"), "concerns": []}
+                return {"summary": [], "findings": [], "risks": []}
+
+            yield generate
+
+        with (
+            patch.object(worker, "retrieve", return_value=retrieved([anchor])),
+            patch.object(worker.legacy, "prepare_report_excerpts", side_effect=prepare),
+        ):
+            worker.process_report(db, db.execute("SELECT * FROM report_runs").fetchone(), fake)
+        row = db.execute("SELECT payload FROM report_runs WHERE id='run'").fetchone()
+        payload = json.loads(row["payload"])
+        filing = payload["filings"][0]
+        self.assertEqual(progress_stages, ["classifying"])
+        self.assertEqual(filing["source"]["language"], "en")
+        self.assertEqual(filing["source"]["sha256"], "a" * 64)
+        self.assertEqual(filing["sentiment"]["coverage"], {
+            "total": 1, "positive": 0, "negative": 0, "neutral": 1
+        })
+        self.assertEqual(filing["sentiment"]["examples"][0]["label"], "neutral")
+        self.assertNotIn("translationRevision", payload["provenance"])
+        self.assertNotIn("excerpts", payload)
+
+    def test_source_excerpts_keep_numbers_intact_and_skip_blank_pdf_layout(self):
+        prefix = " " * 502 + "text " * 99
+        text = prefix + "123,456.78 million USD in 2025"
+        anchors = {("a", "page-1"): {"text": text, "start": 12, "period": "2025"}}
+        excerpts = worker.source_excerpts("a", anchors)
+        self.assertTrue(all(excerpt["text"].strip() for excerpt in excerpts))
+        self.assertTrue(any("123,456.78" in excerpt["text"] for excerpt in excerpts))
+        for excerpt in excerpts:
+            self.assertEqual(excerpt["text"], text[excerpt["start"] - 12:excerpt["end"] - 12])
+
+    def test_german_translation_finbert_and_gemma_request_restore_original_quote(self):
+        german = "Der Umsatz stieg im Geschäftsjahr deutlich."
+        source = {
+            "filingId": "a",
+            "anchor": "page-1",
+            "start": 12,
+            "end": 12 + len(german),
+            "text": german,
+        }
+        events = []
+
+        def prepare(excerpts, languages, progress, deadline):
+            self.assertEqual(languages, {"a": "de"})
+            progress("translating", "a")
+            events.append("OPUS-MT")
+            progress("classifying", "a")
+            events.append("FinBERT")
+            return {
+                ("a", "page-1", source["start"], source["end"]): {
+                    "label": "positive",
+                    "probabilities": {
+                        "positive": 0.91,
+                        "negative": 0.03,
+                        "neutral": 0.06,
+                    },
+                    "english": "Revenue rose significantly during the financial year.",
+                }
+            }, {
+                "finbertRevision": "1" * 40,
+                "translationRevision": "2" * 40,
+            }
+
+        classified, provenance = prepare(
+            [source],
+            {"a": "de"},
+            lambda stage, fid: events.append(stage),
+            time.monotonic() + 30,
+        )
+        worker.validate_preprocessing([source], {"a": "de"}, (classified, provenance))
+
+        with tempfile.TemporaryDirectory() as directory:
+            model = Path(directory) / "model.gguf"
+            model.write_bytes(b"fixture")
+            model.with_name("SHA256SUMS").write_text(
+                hashlib.sha256(b"fixture").hexdigest()
             )
-            generate = Mock(side_effect=AssertionError("ownership-only report must not start Gemma"))
-            with patch.object(worker, "retrieve", side_effect=lambda _db, f: retrieved[f["id"]]):
-                worker.process_report(db, db.execute("SELECT * FROM report_runs").fetchone(), generate)
-            generate.assert_not_called()
-            run = db.execute("SELECT * FROM report_runs").fetchone()
-        self.assertEqual((run["status"], run["error"]), ("partial", ""))
-        payload = json.loads(run["payload"])
-        sources = [x["evidence"][0] for x in payload["summary"]]
-        self.assertEqual([(x["filingId"], x["quote"]) for x in sources],
-                         [("a", "Stock Option 34,000"), ("b", "Common Stock 9,000")])
-        self.assertEqual(payload["changes"], [])
-        self.assertIn("without AI interpretation", payload["limits"]["en"])
+            health = io.BytesIO()
+            health.status = 200
+            response = io.BytesIO(
+                json.dumps({
+                    "stop_type": "eos",
+                    "content": json.dumps({"summary": [{"evidence": [1]}]}),
+                }).encode()
+            )
+            with (
+                patch.object(worker, "MODEL", model),
+                patch.object(worker.subprocess, "run", return_value=SimpleNamespace(
+                    stdout=worker.RUNTIME_REVISION, stderr=""
+                )),
+                patch.object(worker.subprocess, "Popen") as launch,
+                patch.object(
+                    worker.urllib.request, "urlopen", side_effect=[health, response]
+                ) as request,
+            ):
+                launch.return_value.poll.return_value = None
+                with worker.model_client(time.monotonic() + 30) as generate:
+                    events.append("Gemma")
+                    output = generate(worker.INSTRUCTION, {
+                        "filings": [{"id": "a", "title": "Bericht", "role": "primary"}],
+                        "reportExcerpts": [source],
+                        "output": ["summary"],
+                    })
+            launch.assert_called_once()
+            serialized = json.loads(request.call_args.args[0].data)["prompt"]
+            sent = json.loads(
+                serialized.split(worker.INSTRUCTION + "\n\n", 1)[1]
+                .split("<end_of_turn>", 1)[0]
+            )["excerpts"]["1"]
+        self.assertEqual(events, ["translating", "OPUS-MT", "classifying", "FinBERT", "Gemma"])
+        self.assertEqual(sent["text"], german)
+        self.assertEqual(sent["label"], "positive")
+        self.assertEqual(sent["probabilities"], classified[("a", "page-1", source["start"], source["end"])]["probabilities"])
+        self.assertEqual(sent["english"], "Revenue rose significantly during the financial year.")
+        self.assertEqual(output["summary"][0]["evidence"][0]["quote"], german)
+
+    def test_last_required_context_failure_calls_neither_gemma_nor_assessment(self):
+        db = report_db()
+        self.addCleanup(db.close)
+        db.execute(
+            "INSERT INTO company_filings(id,company_id,source_key,market,url,title) "
+            "VALUES('b','company','US:filing-b','US','https://www.sec.gov/b','Context B')"
+        )
+        db.execute(
+            "INSERT INTO company_filings(id,company_id,source_key,market,url,title) "
+            "VALUES('c','company','US:filing-c','US','https://www.sec.gov/c','Context C')"
+        )
+        db.execute("UPDATE report_runs SET filing_ids='[\"a\",\"b\",\"c\"]' WHERE id='run'")
+        db.commit()
+        anchor = {**ANCHORS[("a", "page-1")], "id": "page-1"}
+        calls = []
+
+        def retrieve(_db, filing, _run):
+            calls.append(filing["id"])
+            if filing["id"] == "c":
+                raise worker.legacy.Unavailable("Last context source is unavailable.")
+            return retrieved([anchor])
+
+        generate_factory = Mock()
+        with (
+            patch.object(worker, "retrieve", side_effect=retrieve),
+            patch.object(worker, "assessment") as assess,
+        ):
+            worker.process_report(
+                db, db.execute("SELECT * FROM report_runs").fetchone(), generate_factory
+            )
+        row = db.execute("SELECT status,payload FROM report_runs WHERE id='run'").fetchone()
+        payload = json.loads(row["payload"])
+        self.assertEqual(calls, ["a", "b", "c"])
+        generate_factory.assert_not_called()
+        assess.assert_not_called()
+        self.assertEqual(row["status"], "unavailable")
+        self.assertEqual(payload["preprocessing"]["status"], "unavailable")
+        self.assertEqual(payload["preprocessing"]["diagnostic"]["filingId"], "c")
+        self.assertEqual(payload["filings"][-1]["id"], "c")
+        self.assertEqual(payload["filings"][-1]["status"], "unavailable")
+        self.assertEqual(payload["score"], None)
+        self.assertEqual(payload["findings"], [])
+
+    def test_neutral_excerpt_can_support_a_validated_finding(self):
+        db = report_db()
+        self.addCleanup(db.close)
+        anchor = {**ANCHORS[("a", "page-1")], "id": "page-1"}
+        candidate = finding(label="potential concern")
+
+        @contextmanager
+        def fake(_deadline):
+            def generate(_instruction, content):
+                if "reportId" in content:
+                    return {"overview": B("Reviewed"), "concerns": []}
+                if content["output"] == ["summary", "findings", "risks"]:
+                    return {"summary": [], "findings": [candidate], "risks": []}
+                return {"findings": [candidate]}
+            yield generate
+
+        with patch.object(worker, "retrieve", return_value=retrieved([anchor])):
+            worker.process_report(db, db.execute("SELECT * FROM report_runs").fetchone(), fake)
+        payload = json.loads(db.execute("SELECT payload FROM report_runs").fetchone()[0])
+        self.assertEqual(payload["filings"][0]["sentiment"]["examples"][0]["label"], "neutral")
+        self.assertEqual(payload["findings"][0]["label"], "potential concern")
+        self.assertEqual(payload["score"], worker.score(payload["findings"]))
+
+    def test_rejected_bias_output_withholds_checkpoint_score_before_next_request(self):
+        db = report_db()
+        self.addCleanup(db.close)
+        anchor = {**ANCHORS[("a", "page-1")], "id": "page-1"}
+        calls = 0
+
+        @contextmanager
+        def fake(_deadline):
+            def generate(_instruction, _content):
+                nonlocal calls
+                calls += 1
+                if calls == 1:
+                    return {"summary": [], "findings": [], "risks": []}
+                saved = json.loads(db.execute("SELECT payload FROM report_runs").fetchone()[0])
+                if calls == 2:
+                    self.assertEqual(saved["score"], 100)
+                    return {"summary": [], "risks": []}
+                self.assertIsNone(saved["score"])
+                self.assertEqual(saved["scoreGate"], "rejected-output")
+                raise TimeoutError("One-hour report deadline reached")
+
+            yield generate
+
+        with (
+            patch.object(worker, "retrieve", return_value=retrieved([anchor])),
+            patch.object(worker, "report_excerpt_batches", side_effect=lambda content: [content["reportExcerpts"]] * 3),
+        ):
+            worker.process_report(db, db.execute("SELECT * FROM report_runs").fetchone(), fake)
+        self.assertEqual(calls, 3)
+        saved = json.loads(db.execute("SELECT payload FROM report_runs").fetchone()[0])
+        self.assertEqual(saved["scoreGate"], "rejected-output")
+
+    def test_positive_sentiment_does_not_deduct_from_score(self):
+        db = report_db()
+        self.addCleanup(db.close)
+        anchor = {**ANCHORS[("a", "page-1")], "id": "page-1"}
+        base_prepare = fake_prepare_report_excerpts
+
+        def positive(excerpts, languages, progress, deadline):
+            result, provenance = base_prepare(excerpts, languages, progress, deadline)
+            for item in result.values():
+                item.update(
+                    label="positive",
+                    probabilities={"positive": 0.8, "negative": 0.1, "neutral": 0.1},
+                )
+            return result, provenance
+
+        @contextmanager
+        def fake(_deadline):
+            def generate(_instruction, content):
+                if "reportId" in content:
+                    return {"overview": B("Reviewed"), "concerns": []}
+                return {"summary": [], "findings": [], "risks": []}
+            yield generate
+
+        with (
+            patch.object(worker, "retrieve", return_value=retrieved([anchor])),
+            patch.object(worker.legacy, "prepare_report_excerpts", side_effect=positive),
+        ):
+            worker.process_report(db, db.execute("SELECT * FROM report_runs").fetchone(), fake)
+        payload = json.loads(db.execute("SELECT payload FROM report_runs").fetchone()[0])
+        self.assertEqual(payload["filings"][0]["sentiment"]["coverage"]["positive"], 1)
+        self.assertEqual(payload["findings"], [])
+        self.assertEqual(payload["score"], 100)
+        self.assertEqual(payload["scoreGate"], "preliminary")
+
+    def test_ownership_filing_uses_the_same_gemma_review_path(self):
+        db = report_db()
+        self.addCleanup(db.close)
+        db.execute("UPDATE company_filings SET form_type='4' WHERE id='a'")
+        db.commit()
+        anchor = {
+            "id": "page-1",
+            "text": "The director purchased 500 shares at 12 USD per share.",
+            "reference": "Page 1",
+            "period": "2026",
+        }
+        calls = []
+
+        @contextmanager
+        def fake(_deadline):
+            def generate(_instruction, content):
+                calls.append(content)
+                if "reportId" in content:
+                    return {"overview": B("Saved partial review"), "concerns": []}
+                return {"summary": [], "findings": [], "risks": []}
+            yield generate
+
+        with patch.object(worker, "retrieve", return_value=retrieved([anchor])):
+            worker.process_report(db, db.execute("SELECT * FROM report_runs").fetchone(), fake)
+        payload = json.loads(db.execute("SELECT payload FROM report_runs").fetchone()[0])
+        self.assertTrue(calls)
+        self.assertEqual(payload["preprocessing"]["status"], "ready")
+        self.assertIn("director purchased 500 shares", calls[0]["reportExcerpts"][0]["text"])
+        self.assertEqual(calls[0]["reportExcerpts"][0]["period"], "2026")
 
     def test_deadline_preserves_validated_checkpoint_and_releases_score(self):
         db = sqlite3.connect(":memory:")
         db.row_factory = sqlite3.Row
-        db.executescript(
-            (Path(worker.__file__).with_name("analysis-schema.sql")).read_text()
-        )
+        create_report_schema(db)
         db.execute("INSERT INTO companies VALUES('company','US','1','Example','')")
         db.execute(
             "INSERT INTO company_filings(id,company_id,source_key,market,url,title) VALUES('a','company','US:1:x','US','https://www.sec.gov/example','Report')"
@@ -699,7 +1079,7 @@ class ReportTests(unittest.TestCase):
             yield generate
 
         a = {**ANCHORS[("a", "page-1")], "id": "page-1"}
-        with patch.object(worker, "retrieve", return_value=([a], {})):
+        with patch.object(worker, "retrieve", return_value=retrieved([a])):
             worker.process_report(
                 db, db.execute("SELECT * FROM report_runs").fetchone(), fake
             )
@@ -716,9 +1096,7 @@ class ReportTests(unittest.TestCase):
     def test_single_primary_report_explicitly_discloses_no_comparison(self):
         db = sqlite3.connect(":memory:")
         db.row_factory = sqlite3.Row
-        db.executescript(
-            (Path(worker.__file__).with_name("analysis-schema.sql")).read_text()
-        )
+        create_report_schema(db)
         db.execute("INSERT INTO companies VALUES('company','US','1','Example','')")
         db.execute(
             "INSERT INTO company_filings(id,company_id,source_key,market,url,title) VALUES('a','company','US:1:x','US','https://www.sec.gov/example','Report')"
@@ -745,7 +1123,7 @@ class ReportTests(unittest.TestCase):
 
                 db.execute("UPDATE report_runs SET payload=NULL,status='running',stage='starting'")
                 with (
-                    patch.object(worker, "retrieve", return_value=([anchor], {})),
+                    patch.object(worker, "retrieve", return_value=retrieved([anchor])),
                     patch.object(worker, "reserve", return_value=True),
                 ):
                     worker.process_report(
@@ -761,12 +1139,10 @@ class ReportTests(unittest.TestCase):
                 self.assertEqual(payload["scoreGate"], gate)
         db.close()
 
-    def test_failed_recovery_keeps_a_better_saved_checkpoint(self):
+    def test_v1_checkpoint_cannot_satisfy_preprocessing_gate(self):
         db = sqlite3.connect(":memory:")
         db.row_factory = sqlite3.Row
-        db.executescript(
-            (Path(worker.__file__).with_name("analysis-schema.sql")).read_text()
-        )
+        create_report_schema(db)
         db.execute("INSERT INTO companies VALUES('company','US','1','Example','')")
         db.execute(
             "INSERT INTO company_filings(id,company_id,source_key,market,url,title) VALUES('a','company','US:1:x','US','https://www.sec.gov/example','Report')"
@@ -790,9 +1166,15 @@ class ReportTests(unittest.TestCase):
         ):
             worker.process_report(db, db.execute("SELECT * FROM report_runs").fetchone())
         run = db.execute("SELECT * FROM report_runs WHERE id='run'").fetchone()
-        self.assertEqual(run["status"], "partial")
-        self.assertEqual(run["payload"], saved)
-        self.assertIn("No readable selected documents", run["error"])
+        self.assertEqual(run["status"], "unavailable")
+        self.assertNotEqual(run["payload"], saved)
+        payload = json.loads(run["payload"])
+        self.assertEqual(payload["version"], 2)
+        self.assertEqual(payload["preprocessing"]["status"], "unavailable")
+        self.assertEqual(
+            payload["preprocessing"]["diagnostic"]["reasonCode"], "source_unavailable"
+        )
+        self.assertEqual(payload["findings"], [])
         self.assertEqual(run["stage"], "finished")
         db.close()
 
@@ -800,11 +1182,11 @@ class ReportTests(unittest.TestCase):
         db = sqlite3.connect(":memory:")
         self.addCleanup(db.close)
         db.row_factory = sqlite3.Row
-        db.executescript(Path(worker.__file__).with_name("analysis-schema.sql").read_text())
+        create_report_schema(db)
         db.execute("INSERT INTO companies VALUES('company','US','1','Example','')")
         db.execute(
-            "INSERT INTO report_runs(id,company_id,primary_id,filing_ids,status,stage,created_at) "
-            "VALUES('run','company','a','[\"a\"]','queued','queued','2026-01-01')"
+            "INSERT INTO report_runs(id,company_id,primary_id,filing_ids,pipeline_version,status,stage,created_at) "
+            "VALUES('run','company','a','[\"a\"]',2,'queued','queued','2026-01-01')"
         )
         db.commit()
 
@@ -814,13 +1196,21 @@ class ReportTests(unittest.TestCase):
             self.assertEqual(
                 db.execute("SELECT status FROM report_runs").fetchone()[0], "queued"
             )
-            db.execute("UPDATE report_runs SET status='running',payload='{}'")
+            checkpoint = json.dumps({
+                "version": 2,
+                "preprocessing": {"status": "ready"},
+                "coverage": {"reviewed": 1, "total": 1},
+                "summary": [{"evidence": [evidence()]}],
+            })
+            db.execute(
+                "UPDATE report_runs SET status='running',payload=?",
+                (checkpoint,),
+            )
             db.commit()
 
         child = SimpleNamespace(pid=123, wait=wait_for_worker)
         with (
             patch.object(scheduler.legacy, "open_db", return_value=db),
-            patch.object(scheduler.legacy, "recover_interrupted"),
             patch.object(scheduler.legacy, "DATA_DIR", Path("/dev/null")),
             patch.object(scheduler.subprocess, "Popen", return_value=child),
             patch.object(scheduler.os, "killpg"),
@@ -829,16 +1219,27 @@ class ReportTests(unittest.TestCase):
         ):
             scheduler.run()
         status, stage, payload = db.execute("SELECT status,stage,payload FROM report_runs").fetchone()
-        self.assertEqual((status, stage, payload), ("partial", "finished", "{}"))
+        self.assertEqual((status, stage), ("partial", "finished"))
+        self.assertEqual(json.loads(payload)["preprocessing"]["status"], "ready")
 
     def test_retry_keeps_equal_coverage_until_reconciliation_finishes(self):
         db = sqlite3.connect(":memory:")
         db.row_factory = sqlite3.Row
-        db.executescript(
-            (Path(worker.__file__).with_name("analysis-schema.sql")).read_text()
+        create_report_schema(db)
+        old = json.dumps(
+            {
+                "version": 2,
+                "preprocessing": {"status": "ready"},
+                "coverage": {"reviewed": 1},
+                "summary": ["validated"],
+            }
         )
-        old = json.dumps({"coverage": {"reviewed": 1}, "summary": ["validated"]})
-        new = {"coverage": {"reviewed": 1}, "summary": []}
+        new = {
+            "version": 2,
+            "preprocessing": {"status": "ready"},
+            "coverage": {"reviewed": 1},
+            "summary": [],
+        }
         db.execute("INSERT INTO companies VALUES('company','US','1','Example','')")
         db.execute(
             "INSERT INTO report_runs(id,company_id,primary_id,filing_ids,status,stage,created_at,payload,artifact_bytes) VALUES('run','company','a','[\"a\"]','running','recovered','2026-01-01',?,?)",
@@ -869,7 +1270,11 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(report["status"], "unavailable")
         self.assertIn("OSError", report["error"])
         self.assertNotIn("private retrieval detail", report["error"])
-        self.assertNotIn("private retrieval detail", payload["filings"][0]["error"])
+        self.assertEqual(payload["preprocessing"]["status"], "unavailable")
+        self.assertNotIn(
+            "private retrieval detail",
+            payload["preprocessing"]["diagnostic"]["message"],
+        )
         self.assertIn("Traceback (most recent call last)", "\n".join(captured.output))
         self.assertIn("private retrieval detail", "\n".join(captured.output))
 
@@ -884,7 +1289,7 @@ class ReportTests(unittest.TestCase):
             yield
 
         with (
-            patch.object(worker, "retrieve", return_value=([anchor], {})),
+            patch.object(worker, "retrieve", return_value=retrieved([anchor])),
             self.assertLogs(worker.__name__, level="ERROR") as captured,
         ):
             worker.process_report(db, db.execute("SELECT * FROM report_runs").fetchone(), broken)
@@ -907,7 +1312,7 @@ class ReportTests(unittest.TestCase):
             yield lambda _instruction, _content: {"summary": [], "findings": [], "risks": []}
 
         with (
-            patch.object(worker, "retrieve", return_value=([anchor], {})),
+            patch.object(worker, "retrieve", return_value=retrieved([anchor])),
             patch.object(worker, "assessment", side_effect=RuntimeError("private assessment detail")),
             self.assertLogs(worker.__name__, level="ERROR") as captured,
         ):

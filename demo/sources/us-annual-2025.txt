@@ -54,3 +54,7 @@ Ending shareholders' equity: 54 million USD
 
 Notes
 The 24 million USD debt balance is due under a fictional revolving facility; no maturity within twelve months is assumed in this example. The 21 million USD receivable balance is presented net of the fictional expected-credit-loss allowance. No amount is represented as a market quotation or regulator filing.
+
+Management commentary
+"The revolving credit facility was fully repaid during 2025, and no borrowings remained at year-end."
+"Revenue increased from 100 million USD to 120 million USD (+20%); cost of production increased from 62 million USD to 73 million USD (+17.7%). Gross profit increased from 38 million USD to 47 million USD."

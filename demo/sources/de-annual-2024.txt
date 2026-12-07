@@ -54,3 +54,6 @@ Eigenkapital zum Periodenende: 32 Mio. EUR
 
 Erläuterungen
 Das Darlehen von 20 Mio. EUR stammt aus einer fiktiven revolvierenden Kreditlinie; in diesem Beispiel wird keine Fälligkeit innerhalb von zwölf Monaten angenommen. Die Forderungen von 15 Mio. EUR sind abzüglich einer fiktiven Wertberichtigung ausgewiesen. Es handelt sich weder um eine Registerveröffentlichung noch um eine regulatorische Einreichung.
+
+Managementkommentar
+"Zum Jahresende standen 25 Mio. EUR sofort verfügbare liquide Mittel zur Verfügung, einschließlich 15 Mio. EUR Forderungen aus Lieferungen und Leistungen."

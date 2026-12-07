@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const { EventEmitter } = require('node:events');
 const { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
@@ -10,8 +11,231 @@ const { DatabaseSync } = require('node:sqlite');
 const { createServer } = require('../src/server');
 const { openAnalysisStore } = require('../src/analysis-store');
 const { companyId } = require('../src/company-store');
+const { reportBody } = require('../src/company-pages');
 
 const cik = '0000320193';
+
+test('company report shows an overall report score or a clear unavailable reason', () => {
+  const base = {
+    version: 2,
+    preprocessing: { status: 'ready' },
+    coverage: { reviewed: 2, total: 4, complete: false },
+    filings: [{ id: 'a'.repeat(64), title: 'Filing', role: 'primary', source: { sha256: 'b'.repeat(64) } }],
+    summary: [], changes: [], findings: [], risks: [],
+    scoreGate: 'preliminary',
+    score: 73,
+  };
+  for (const [language, scoreText, unavailableText, failureText] of [
+    ['en', 'Overall bias score for this report (preliminary): 73/100.', 'Bias score unavailable for this report.', 'Required retrieval, extraction, translation, or sentiment classification failed before bias review.'],
+    ['de', 'Vorläufiger Bias-Gesamtscore dieses Berichts: 73/100.', 'Bias-Score dieses Berichts nicht verfügbar.', 'Der Abruf, die Extraktion, die erforderliche Übersetzung oder die Sentimentklassifizierung ist vor der Bias-Prüfung fehlgeschlagen.'],
+  ]) {
+    const available = reportBody({ status: 'partial', payload: base }, language, 'US');
+    assert.ok(available.includes(scoreText));
+    assert.ok(available.indexOf(scoreText) < available.indexOf('Selected filings') ||
+      available.indexOf(scoreText) < available.indexOf('Ausgewählte Dokumente'));
+    const unavailable = reportBody({
+      status: 'unavailable',
+      payload: {
+        ...base,
+        preprocessing: { status: 'unavailable' },
+        scoreGate: 'preprocessing-unavailable',
+        score: null,
+        coverage: { reviewed: 0, total: 4, complete: false },
+      },
+    }, language, 'US');
+    assert.ok(unavailable.includes(unavailableText));
+    assert.ok(unavailable.includes(failureText));
+    assert.doesNotMatch(unavailable, /Overall bias score for this report \(preliminary\): 73\/100/);
+  }
+});
+
+test('report discloses only ready passage sentiment with one exact-source example per label in both languages', () => {
+  const filingId = 'a'.repeat(64),
+    sourceHash = 'b'.repeat(64),
+    report = {
+      id: '12345678-1234-1234-1234-123456789abc',
+      status: 'partial',
+      payload: {
+        preprocessing: { status: 'ready' },
+        coverage: { reviewed: 1, total: 1, complete: false },
+        filings: [{
+          id: filingId,
+          title: 'Jahresbericht',
+          formType: 'ANNUAL',
+          source: { language: 'de', sha256: sourceHash },
+          sentiment: {
+            coverage: { total: 3, positive: 1, negative: 1, neutral: 1 },
+            examples: [
+              { label: 'positive', probabilities: { positive: 0.91, negative: 0.03, neutral: 0.06 }, evidence: { filingId, anchor: 'p-1-0', quote: 'Der Umsatz stieg.', reference: 'Seite 1' }, english: 'Revenue increased.' },
+              { label: 'positive', probabilities: { positive: 0.8, negative: 0.1, neutral: 0.1 }, evidence: { filingId, anchor: 'p-1-2', quote: 'Noch ein Beispiel.' }, english: 'Another example.' },
+              { label: 'negative', probabilities: { positive: 0.1, negative: 0.8, neutral: 0.1 }, evidence: { filingId, anchor: 'p-2-0', quote: 'Ein Rückgang.' }, english: 'A decline.' },
+              { label: 'neutral', probabilities: { positive: 0.2, negative: 0.2, neutral: 0.6 }, evidence: { filingId, anchor: 'p-3-0', quote: 'Der Bericht ist datiert.' }, english: 'The report is dated.' },
+            ],
+          },
+        }],
+        summary: [], changes: [], findings: [], risks: [],
+      },
+    };
+
+  for (const [language, label, explanation, english] of [
+    ['en', 'Positive', 'Local sentiment guided investigation only; it did not decide bias findings or the score.', 'English rendering: Revenue increased.'],
+    ['de', 'Positiv', 'Das lokale Sentiment diente als Hinweis für die Untersuchung; es hat weder Bias-Befunde noch den Score bestimmt.', 'Englische Wiedergabe: Revenue increased.'],
+  ]) {
+    const html = reportBody(report, language, 'DE');
+    assert.ok(html.includes(`<summary>${language === 'de' ? 'Sentiment der Textstellen' : 'Passage sentiment'}</summary>`));
+    assert.match(html, new RegExp(explanation));
+    assert.match(html, new RegExp(`Coverage: 3; positive: 1, negative: 1, neutral: 1|Abdeckung: 3; positiv: 1, negativ: 1, neutral: 1`));
+    assert.equal((html.match(new RegExp(`Label: ${label}|Label: ${label}`, 'g')) || []).length, 1);
+    assert.ok(html.includes(english));
+    assert.ok(html.includes(`sourceHash=${sourceHash}`));
+    assert.match(html, /positive 0\.91 · negative 0\.03 · neutral 0\.06|positiv 0\.91 · negativ 0\.03 · neutral 0\.06/);
+    assert.ok(html.indexOf('<section id="bias-review"') < html.indexOf('<details class="passage-sentiment">'));
+    assert.ok(html.indexOf('<details class="passage-sentiment">') < html.indexOf('<section id="financial-risk"'));
+  }
+  const blocked = reportBody({ ...report, payload: { ...report.payload, preprocessing: { status: 'failed' } } }, 'en', 'DE');
+  assert.match(blocked, /No passage-sentiment result is available/);
+  assert.doesNotMatch(blocked, /Revenue increased\./);
+});
+
+test('diagnosed German retrieval or extraction failures offer an upload and ask for source language', () => {
+  const filingId = 'a'.repeat(64),
+    report = (status, stage, reasonCode, market = 'DE') => ({
+      id: '12345678-1234-1234-1234-123456789abc',
+      status,
+      error: 'Retrieval failed.',
+      payload: {
+        preprocessing: {
+          status: 'unavailable',
+          diagnostic: { stage, reasonCode, filingId, message: 'Retrieval failed.' },
+        },
+        filings: [{ id: filingId, title: 'Jahresbericht', market, status: 'unavailable' }],
+      },
+    });
+  const retrieval = reportBody(report('unavailable', 'retrieving', 'source_unavailable'), 'en', 'DE');
+  assert.match(retrieval, /Upload German original/);
+  assert.match(retrieval, /Document language/);
+  assert.match(retrieval, /<option value="de">Deutsch<\/option>/);
+  assert.match(reportBody(report('unavailable', 'extracting', 'extraction_failed'), 'de', 'DE'), /Deutsches Original hochladen/);
+  assert.doesNotMatch(reportBody(report('unavailable', 'reviewing', 'review_failed'), 'en', 'DE'), /stage-upload/);
+  assert.doesNotMatch(reportBody(report('partial', 'retrieving', 'source_unavailable'), 'en', 'DE'), /stage-upload/);
+  assert.doesNotMatch(reportBody(report('unavailable', 'retrieving', 'source_unavailable', 'US'), 'en', 'US'), /stage-upload/);
+});
+
+test('a German original is staged first and only a confirmed action starts a report with its upload id', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'company-report-upload-')),
+    store = openAnalysisStore(join(directory, 'analysis.sqlite'));
+  try {
+    const saved = store.catalog.saveSearch({
+        market: 'DE',
+        filings: [{
+          company: 'Beispiel GmbH',
+          information: 'Jahresabschluss zum 31.12.2025',
+          title: 'Jahresabschluss',
+          date: '2026-03-01',
+          url: 'https://www.unternehmensregister.de/de/publication?payload=2025',
+        }],
+      }),
+      filingId = saved.filings[0].filingId,
+      companyId = saved.filings[0].companyId,
+      failed = store.catalog.enqueueReport({ companyId, primaryId: filingId });
+    store.catalog.saveSearch({
+      market: 'DE',
+      filings: [{
+        company: 'Beispiel GmbH',
+        information: 'Jahresabschluss zum 31.12.2026',
+        title: 'Jahresabschluss',
+        date: '2027-03-01',
+        url: 'https://www.unternehmensregister.de/de/publication?payload=2026',
+      }],
+    });
+    assert.notEqual(store.catalog.defaultReportSelection(companyId).primaryId, filingId);
+    const db = new DatabaseSync(join(directory, 'analysis.sqlite'));
+    db.prepare('UPDATE report_runs SET status=?,stage=?,error=?,payload=? WHERE id=?').run(
+      'unavailable',
+      'finished',
+      'German registry extraction failed.',
+      JSON.stringify({
+        preprocessing: {
+          status: 'unavailable',
+          diagnostic: {
+            stage: 'extracting',
+            filingId,
+            reasonCode: 'extraction_failed',
+            message: 'German registry extraction failed.',
+          },
+        },
+        filings: [{
+          id: filingId,
+          formType: 'ANNUAL',
+          title: 'Jahresabschluss',
+          role: 'primary',
+          market: 'DE',
+          status: 'unavailable',
+        }],
+      }),
+      failed.id,
+    );
+    db.close();
+    const server = createServer({
+      tls: {},
+      allowedHosts: new Set(['localhost']),
+      rateLimit: 100,
+      html: readFileSync(require.resolve('../public/index.html'), 'utf8'),
+      analysisStore: store,
+      analysisDataDir: directory,
+    });
+    const response = await request(server, `/companies/${companyId}?report=${failed.id}&lang=de`);
+    assert.match(response.body, /href="https:\/\/www\.unternehmensregister\.de\/de\/publication\?payload=2025"[^>]*>Veröffentlichung im Register/);
+    const { JSDOM } = require('jsdom'),
+      dom = new JSDOM(response.body, {
+        url: `https://localhost/companies/${companyId}?report=${failed.id}&lang=de`,
+        runScripts: 'outside-only',
+      });
+    t.after(() => dom.window.close());
+    const calls = [],
+      uploadId = '12345678-1234-1234-1234-123456789abc',
+      newReportId = '87654321-4321-4321-4321-cba987654321';
+    dom.window.setTimeout = () => 0;
+    dom.window.fetch = async (url, options = {}) => {
+      calls.push({ url, options });
+      return url.includes('/upload')
+        ? { ok: true, json: async () => ({ uploadId }) }
+        : { ok: true, json: async () => ({ id: newReportId, status: 'queued' }) };
+    };
+    dom.window.eval(dom.window.document.querySelector('script').textContent);
+    const form = dom.window.document.querySelector('.document-upload form'),
+      fileInput = form.querySelector('[name="upload-file"]'),
+      file = new dom.window.File(['original document'], 'original.pdf', { type: 'application/pdf' });
+    Object.defineProperty(fileInput, 'files', { configurable: true, value: [file] });
+    form.querySelector('[name="confirm-upload"]').checked = true;
+    form.querySelector('#stage-upload').click();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(calls.length, 1);
+    assert.match(calls[0].url, new RegExp(`/api/report-runs/${failed.id}/upload\\?filingId=${filingId}&filename=original.pdf&language=de`));
+    assert.equal(calls[0].options.body, file);
+    assert.equal(form.querySelector('#retry-uploaded-report').hidden, false);
+    assert.equal(form.querySelector('#retry-uploaded-report').disabled, true);
+
+    const confirmation = form.querySelector('#confirm-staged-upload');
+    confirmation.checked = true;
+    confirmation.dispatchEvent(new dom.window.Event('change'));
+    form.querySelector('#retry-uploaded-report').click();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].url, '/api/report-runs');
+    assert.deepEqual(JSON.parse(calls[1].options.body), {
+      companyId,
+      primaryId: filingId,
+      priorId: '',
+      additionalIds: [],
+      failedRunId: failed.id,
+      uploadIds: { [filingId]: uploadId },
+    });
+  } finally {
+    store.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
 
 function filing(year, entityCik = cik, form = '10-K', sequence = '000001') {
   return {
@@ -115,6 +339,8 @@ test('company pages embed the latest report, select an annual comparison, and re
       primaryId: primary.id,
       priorId: prior.id,
     });
+    const sourceText = '<p>Revenue increased.</p>',
+      sourceHash = createHash('sha256').update(sourceText).digest('hex');
     const repeatedFinding = { title: { en: 'Identical issue' } };
     const evidenceFinding = {
       title: { en: 'Revenue basis' },
@@ -126,7 +352,7 @@ test('company pages embed the latest report, select an annual comparison, and re
       'finished',
       JSON.stringify({
         filings: [
-          { id: primary.id, formType: '10-K', title: primary.title, period: primary.report_date, status: 'retrieved' },
+          { id: primary.id, formType: '10-K', title: primary.title, period: primary.report_date, status: 'retrieved', source: { language: 'en', sha256: sourceHash } },
           { id: prior.id, formType: '10-K', title: prior.title, period: prior.report_date, role: 'prior', status: 'retrieved' },
         ],
         summary: [{ text: { en: 'Revenue increased.', de: 'Der Umsatz stieg.' }, evidence: [] }],
@@ -142,9 +368,11 @@ test('company pages embed the latest report, select an annual comparison, and re
     );
     const pending = store.catalog.enqueueReport({ companyId: id, primaryId: primary.id });
     mkdirSync(join(directory, 'library'));
-    writeFileSync(join(directory, 'library', `${primary.id}.source`), '<p>Revenue increased.</p>');
+    writeFileSync(join(directory, 'library', `${primary.id}.source`), sourceText);
+    const anchorsPath = join(directory, 'library', `${primary.id}.anchors.json`);
+    writeFileSync(anchorsPath, JSON.stringify([{ id: 's1', text: 'Revenue increased.' }]));
     db.prepare('INSERT INTO library_documents VALUES(?,?,?,?,?,?,?)').run(
-      primary.id, 'html', '', '', '{}', 25, '2026-12-01',
+      primary.id, 'html', '', '', JSON.stringify({ sha256: sourceHash, language: 'en' }), 25, '2026-12-01',
     );
     const other = store.catalog.saveSearch({
       market: 'US',
@@ -163,6 +391,10 @@ test('company pages embed the latest report, select an annual comparison, and re
       analysisDataDir: directory,
     });
 
+    const emptyReport = await request(server, `/companies/${sparseId}?lang=en`);
+    assert.match(emptyReport.body, /A bias score is unavailable until a report has been run/);
+    const emptyReportDe = await request(server, `/companies/${sparseId}?lang=de`);
+    assert.match(emptyReportDe.body, /Ein Bias-Score ist erst nach einem Bericht verfügbar/);
     const page = await request(server, `/companies/${id}`);
     assert.equal(page.status, 200);
     assert.match(page.body, /Revenue increased\./);
@@ -174,12 +406,20 @@ test('company pages embed the latest report, select an annual comparison, and re
     assert.doesNotMatch(page.body, /Company report<\/h1>/);
     const pendingPage = await request(server, `/companies/${id}?report=${pending.id}`);
     assert.doesNotMatch(pendingPage.body, /Revenue basis/);
+    assert.match(pendingPage.body, /Bias score unavailable for this report/);
 
     const sourceLink = /<article id="finding-1">.*?href="([^"]+)"/s.exec(page.body)[1].replaceAll('&amp;', '&');
+    assert.equal(new URL(sourceLink, 'https://localhost').searchParams.get('sourceHash'), sourceHash);
     const viewer = await request(server, sourceLink);
     assert.equal(viewer.status, 200);
     assert.match(viewer.body, new RegExp(`report=${report.id}&amp;lang=en#finding-1`));
     assert.ok(viewer.body.includes(`"evidenceKey":"${new URL(sourceLink, 'https://localhost').searchParams.get('evidence')}"`));
+    writeFileSync(anchorsPath, '[]');
+    assert.equal((await request(server, sourceLink)).status, 410);
+    writeFileSync(join(directory, 'library', `${primary.id}.source`), '<p>Changed source.</p>');
+    assert.equal((await request(server, sourceLink)).status, 410);
+    writeFileSync(join(directory, 'library', `${primary.id}.source`), sourceText);
+    assert.equal((await request(server, `/documents/${primary.id}/source?report=${report.id}&sourceHash=${sourceHash}`)).status, 200);
 
     const selected = await request(server, `/companies/${id}?report=${report.id}&lang=de`);
     assert.equal(selected.status, 200);

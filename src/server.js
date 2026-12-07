@@ -1,6 +1,6 @@
 'use strict';
 
-const { readFileSync, mkdirSync, rmSync } = require('node:fs');
+const { readFileSync, mkdirSync, rmSync, createReadStream } = require('node:fs');
 const { open } = require('node:fs/promises');
 const { join, extname } = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
@@ -57,6 +57,23 @@ function readAnalysisResult(dataDir, id) {
   const raw = readFileSync(join(dataDir ?? '/analysis', 'documents', `${id}.result.json`));
   if (raw.length > 16 * 1024 * 1024) throw new Error('Analysis result exceeds the response limit.');
   return JSON.parse(raw.toString('utf8'));
+}
+
+async function verifyReportUpload(dataDir, upload) {
+  const hash = createHash('sha256');
+  let size = 0;
+  try {
+    for await (const chunk of createReadStream(join(dataDir ?? '/analysis', 'uploads', `${upload.id}.upload`))) {
+      size += chunk.length;
+      if (size > upload.size) throw new Error();
+      hash.update(chunk);
+    }
+  } catch {
+    throw Object.assign(new Error('Staged upload is missing or has changed.'), { status: 409 });
+  }
+  if (size !== upload.size || hash.digest('hex') !== upload.sha256) {
+    throw Object.assign(new Error('Staged upload is missing or has changed.'), { status: 409 });
+  }
 }
 
 function escapeHtml(value) {
@@ -131,6 +148,14 @@ function createServer(options) {
   const magnifierPng = readFileSync(join(__dirname, '../public/zwicky-magnifier.png'));
   const attempts = new Map();
   let uploadingBytes = 0;
+  const cleanupUploads = () => {
+    options.analysisStore?.cleanupReportUploads((id) => {
+      if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+        rmSync(join(options.analysisDataDir ?? '/analysis', 'uploads', `${id}.upload`), { force: true });
+      }
+    });
+  };
+  if (options.analysisDataDir) cleanupUploads();
   const server = https.createServer({ ...options.tls, maxHeaderSize: 8 * 1024, insecureHTTPParser: false }, async (request, response) => {
     request.once('close', () => clearTimeout(response.requestDeadline));
     const now = options.now?.().getTime() ?? Date.now();
@@ -152,28 +177,32 @@ function createServer(options) {
     if (request.method === 'GET' && url.pathname === '/zwicky-magnifier.png') {
       return reply(response, 200, magnifierPng, { 'content-type': 'image/png', 'cache-control': 'public, max-age=3600' });
     }
-    const createAnalysis = request.method === 'POST' &&
-      ['/api/analysis-jobs','/api/report-runs'].includes(url.pathname);
-    const upload = request.method === 'POST' && /^\/api\/analysis-jobs\/([0-9a-f-]{36})\/upload$/i.exec(url.pathname);
-    if (request.method !== 'GET' && !createAnalysis && !upload) return reply(response, 405, 'Method not allowed.\n');
-    if (upload) {
+    const reportUpload = /^\/api\/report-runs\/([0-9a-f-]{36})\/upload$/i.exec(url.pathname);
+    const oldAnalysisUpload = /^\/api\/analysis-jobs\/[0-9a-f-]{36}\/upload$/i.test(url.pathname);
+    if (request.method === 'POST' && (url.pathname === '/api/analysis-jobs' || oldAnalysisUpload)) {
+      return reply(response, 410, 'Standalone sentiment analysis has been retired. Start a report from a company page instead.\n');
+    }
+    if (request.method !== 'GET' && !(request.method === 'POST' && (url.pathname === '/api/report-runs' || reportUpload))) return reply(response, 405, 'Method not allowed.\n');
+    if (reportUpload && request.method === 'POST') {
       if (request.headers.origin && request.headers.origin !== `https://${request.headers.host}` || request.headers['sec-fetch-site'] === 'cross-site') return reply(response, 403, 'Cross-origin request rejected.\n');
       const size = Number(request.headers['content-length']);
       if (request.headers['transfer-encoding'] || !Number.isSafeInteger(size) || size < 1 || size > MAX_UPLOAD) return reply(response, 413, 'Choose a document up to 25 MiB.\n');
       if (!options.analysisStore) return reply(response, 503, 'Analysis is not configured.\n');
-      const original = options.analysisStore.get(upload[1]);
-      if (!original || original.market !== 'DE') return reply(response, 404, 'German publication job not found.\n');
-      if (!['unavailable', 'failed'].includes(original.status)) return reply(response, 409, 'Wait for retrieval to finish before uploading.\n');
+      const failedRunId = reportUpload[1], filingId = url.searchParams.get('filingId');
+      try { options.analysisStore.assertReportUploadAllowed(failedRunId, filingId); }
+      catch (error) { return reply(response, error.status ?? 409, `${error.message}\n`); }
       const filename = url.searchParams.get('filename') ?? '', language = url.searchParams.get('language');
       const contentType = { '.pdf': 'application/pdf', '.html': 'text/html', '.htm': 'text/html', '.xml': 'application/xml', '.txt': 'text/plain' }[extname(filename).toLowerCase()];
       if (!filename || filename.length > 120 || /[\u0000-\u001f\u007f/\\]/.test(filename) || !contentType || !['en', 'de'].includes(language)) return reply(response, 400, 'Choose PDF, HTML, XML, or TXT and the document language.\n');
+      try { cleanupUploads(); }
+      catch { return reply(response, 503, 'Could not clean up expired uploads.\n'); }
       if (options.analysisStore.storageBytes() + uploadingBytes + size > MAX_STORAGE) return reply(response, 507, 'Analysis storage is full.\n');
       clearTimeout(response.requestDeadline);
       response.requestDeadline = setTimeout(() => request.destroy(), 120_000);
       response.requestDeadline.unref();
       uploadingBytes += size;
       const id = randomUUID(), directory = join(options.analysisDataDir ?? '/analysis', 'uploads'), path = join(directory, `${id}.upload`);
-      let queued = false;
+      let staged = false;
       try {
         mkdirSync(directory, { recursive: true });
         const file = await open(path, 'wx', 0o600), hash = createHash('sha256');
@@ -188,33 +217,47 @@ function createServer(options) {
           }
         } finally { await file.close(); }
         if (received !== size || contentType === 'application/pdf' && signature.toString('ascii') !== '%PDF-') throw new Error('The uploaded document is incomplete or is not a PDF.');
-        const job = options.analysisStore.enqueueUpload(original.id, { id, filename, contentType, language, sha256: hash.digest('hex'), size });
-        queued = true;
-        return reply(response, 202, JSON.stringify({ jobs: [safeStatus(job)] }), { 'content-type': 'application/json; charset=utf-8' });
+        const result = options.analysisStore.stageReportUpload(failedRunId, filingId, { id, filename, contentType, language, sha256: hash.digest('hex'), size });
+        staged = true;
+        return reply(response, 201, JSON.stringify(result), { 'content-type': 'application/json; charset=utf-8' });
       } catch (error) {
-        return reply(response, 400, error.code ? 'Could not store the uploaded document.\n' : `${error.message}\n`);
+        return reply(response, error.status ?? (error.message === 'Analysis storage is full.' ? 507 : 400), error.code ? 'Could not store the uploaded document.\n' : `${error.message}\n`);
       } finally {
         uploadingBytes -= size;
-        if (!queued) rmSync(path, { force: true });
+        if (!staged) rmSync(path, { force: true });
       }
     }
-    if (/^\/(?:companies\/|reports\/|documents\/|api\/companies\/|api\/company-filings\/|api\/report-runs|api\/reports\/|viewer-assets\/)/.test(url.pathname) && await require('./company-pages').handleCompanyRequest({request,response,url,options,catalog,reply,readJsonBody})) return;
-    if (createAnalysis) {
-      if (request.headers['transfer-encoding'] || Number(request.headers['content-length'] ?? 0) > 16 * 1024) return reply(response, 413, 'Request body is too large or unsupported.\n');
+    if (request.method === 'POST' && url.pathname === '/api/report-runs') {
+      const bodySize = Number(request.headers['content-length'] ?? 0);
+      if (request.headers['transfer-encoding'] || !Number.isSafeInteger(bodySize) || bodySize < 0 || bodySize > 16 * 1024) return reply(response, 413, 'Request body is too large or unsupported.\n');
       if (!/^application\/json(?:\s*;|$)/i.test(request.headers['content-type'] ?? '')) return reply(response, 415, 'Expected a JSON request body.\n');
-      if (request.headers.origin && request.headers.origin !== `https://${request.headers.host}`) return reply(response, 403, 'Cross-origin request rejected.\n');
-      if (request.headers['sec-fetch-site'] === 'cross-site') return reply(response, 403, 'Cross-origin request rejected.\n');
-      if (!options.analysisStore) return reply(response, 503, JSON.stringify({ error: 'Analysis is not configured.' }), { 'content-type': 'application/json; charset=utf-8' });
+      if (request.headers.origin && request.headers.origin !== `https://${request.headers.host}` || request.headers['sec-fetch-site'] === 'cross-site') return reply(response, 403, 'Cross-origin request rejected.\n');
+      if (!catalog) return reply(response, 503, JSON.stringify({ error: 'Company reports are not configured.' }), { 'content-type': 'application/json; charset=utf-8' });
       response.requestDeadline = setTimeout(() => request.destroy(), 5_000);
       response.requestDeadline.unref();
       try {
         const body = await readJsonBody(request);
-        const jobs = options.analysisStore.enqueue(body?.filings).map(safeStatus);
-        return reply(response, 202, JSON.stringify({ jobs }), { 'content-type': 'application/json; charset=utf-8' });
+        if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Invalid report request.');
+        const uploadIds = body.uploadIds ?? {};
+        if (!uploadIds || typeof uploadIds !== 'object' || Array.isArray(uploadIds) || Object.keys(uploadIds).length > MAX_FILINGS) throw new Error('Invalid upload selection.');
+        const selected = new Set([body.primaryId, body.priorId, ...(Array.isArray(body.additionalIds) ? body.additionalIds : [])]);
+        for (const [filingId, uploadId] of Object.entries(uploadIds)) {
+          if (!selected.has(filingId)) throw new Error('Upload is not attached to a selected filing.');
+          const upload = options.analysisStore?.reportUpload(uploadId);
+          if (!/^[a-f0-9]{64}$/.test(filingId) || !upload || upload.filing_id !== filingId || upload.run_id !== null ||
+              (body.failedRunId && upload.failed_run_id !== body.failedRunId)) {
+            throw Object.assign(new Error('Upload is invalid, already used, or does not belong to this filing.'), { status: 409 });
+          }
+          catalog.assertReportUploadAllowed(upload.failed_run_id, filingId);
+          await verifyReportUpload(options.analysisDataDir, upload);
+        }
+        const report = catalog.enqueueReport(body);
+        return reply(response, 202, JSON.stringify({ id: report.id, status: report.status }), { 'content-type': 'application/json; charset=utf-8' });
       } catch (error) {
-        return reply(response, error.status ?? 400, JSON.stringify({ error: error.message || 'Invalid analysis request.' }), { 'content-type': 'application/json; charset=utf-8' });
+        return reply(response, error.status ?? 400, JSON.stringify({ error: error.message || 'Invalid report request.' }), { 'content-type': 'application/json; charset=utf-8' });
       }
     }
+    if (/^\/(?:companies\/|reports\/|documents\/|api\/companies\/|api\/company-filings\/|api\/report-runs|api\/reports\/|viewer-assets\/)/.test(url.pathname) && await require('./company-pages').handleCompanyRequest({request,response,url,options,catalog,reply})) return;
     if (url.pathname === '/api/analysis-jobs') {
       if (request.headers['transfer-encoding'] || (request.headers['content-length'] && request.headers['content-length'] !== '0')) return reply(response, 413, 'Request body not accepted.\n');
       if (!options.analysisStore) return reply(response, 503, JSON.stringify({ error: 'Analysis is not configured.' }), { 'content-type': 'application/json; charset=utf-8' });

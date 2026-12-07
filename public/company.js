@@ -18,7 +18,7 @@ function collectSelection() {
   return {
     primaryId: primary.value,
     priorId: prior.value,
-    additionalIds: pageData.selection.additionalIds,
+    additionalIds: [...document.querySelectorAll('[name="context"]:checked')].map((input) => input.value),
   };
 }
 
@@ -59,12 +59,20 @@ function updatePriorOptions() {
     ? selectedPrior
     : '';
 }
+function updateContextOptions() {
+  for (const input of document.querySelectorAll('[name="context"]')) {
+    input.disabled = input.value === primary.value || input.value === prior.value;
+    if (input.disabled) input.checked = false;
+  }
+}
 updatePriorOptions();
+updateContextOptions();
 primary.addEventListener('change', async () => {
   const request = ++suggestionRequest;
   const primaryId = primary.value;
   prior.value = '';
   updatePriorOptions();
+  updateContextOptions();
   status.textContent = '';
   if (!primaryId) return;
   try {
@@ -99,6 +107,7 @@ primary.addEventListener('change', async () => {
       prior.append(option);
     }
     prior.value = candidate.id;
+    updateContextOptions();
   } catch {
     if (request === suggestionRequest)
       status.textContent = de
@@ -109,10 +118,10 @@ primary.addEventListener('change', async () => {
 // A user-selected comparison takes precedence over a pending automatic proposal.
 prior.addEventListener('change', () => {
   suggestionRequest += 1;
+  updateContextOptions();
 });
 
-document.getElementById('run').addEventListener('click', async (event) => {
-  const button = event.currentTarget;
+async function startReport(button, uploadIds = null) {
   if (resultLink) resultLink.hidden = true;
   status.classList.remove('is-loading');
   button.disabled = true;
@@ -120,10 +129,19 @@ document.getElementById('run').addEventListener('click', async (event) => {
     const response = await fetch('/api/report-runs', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ companyId: pageData.id, ...collectSelection() }),
+      body: JSON.stringify({ companyId: pageData.id, ...collectSelection(), ...(uploadIds ? { failedRunId: pageData.reportId, uploadIds } : {}) }),
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error);
+    if (uploadIds) {
+      pageData.stagedUpload = null;
+      const form = button.closest('form');
+      form.querySelector('#confirm-staged-upload').checked = false;
+      form.querySelector('#confirm-staged-upload').disabled = true;
+      button.hidden = true;
+      form.querySelector('#stage-upload').disabled = false;
+      form.querySelector('[role="status"]').textContent = de ? 'Neuer Bericht eingereiht.' : 'New report queued.';
+    }
     if (pageData.reportId)
       history.replaceState(history.state, '', reportPageUrl(pageData.reportId));
     showLoading(de ? 'Bericht wird erstellt …' : 'Building report…');
@@ -155,6 +173,70 @@ document.getElementById('run').addEventListener('click', async (event) => {
   } catch (error) {
     status.textContent = error.message || (de ? 'Bericht konnte nicht gestartet werden.' : 'Could not start the report.');
     status.classList.remove('is-loading');
+    button.disabled = false;
+    if (uploadIds) button.closest('form').querySelector('#stage-upload').disabled = false;
+  }
+}
+document.getElementById('run').addEventListener('click', (event) => startReport(event.currentTarget));
+document.getElementById('retry-uploaded-report')?.addEventListener('click', (event) => {
+  const upload = pageData.stagedUpload;
+  if (!upload || !document.getElementById('confirm-staged-upload').checked) return;
+  const selection = collectSelection();
+  if (![selection.primaryId, selection.priorId, ...selection.additionalIds].includes(upload.filingId)) {
+    status.textContent = de
+      ? 'Wählen Sie das Dokument erneut als Haupt-, Vergleichs- oder Kontextdokument aus.'
+      : 'Select this filing again as the primary, prior, or context document.';
+    return;
+  }
+  startReport(event.currentTarget, { [upload.filingId]: upload.uploadId });
+});
+document.getElementById('confirm-staged-upload')?.addEventListener('change', (event) => {
+  document.getElementById('retry-uploaded-report').disabled = !event.currentTarget.checked;
+});
+
+document.getElementById('stage-upload')?.addEventListener('click', async (event) => {
+  const form = event.currentTarget.closest('form'),
+    file = form.querySelector('[name="upload-file"]').files[0],
+    language = form.querySelector('[name="upload-language"]').value,
+    confirm = form.querySelector('[name="confirm-upload"]').checked,
+    message = form.querySelector('[role="status"]'),
+    button = event.currentTarget;
+  if (!file || !confirm || !['en', 'de'].includes(language)) {
+    message.textContent = de
+      ? 'Wählen Sie die Datei und ihre Sprache aus und bestätigen Sie die Zuordnung.'
+      : 'Choose the file and its language and confirm that it matches the publication.';
+    return;
+  }
+  if (!file.size || file.size > 25 * 1024 * 1024) {
+    message.textContent = de ? 'Bitte ein Dokument bis 25 MiB auswählen.' : 'Choose a document up to 25 MiB.';
+    return;
+  }
+  button.disabled = true;
+  pageData.stagedUpload = null;
+  const confirmation = form.querySelector('#confirm-staged-upload');
+  confirmation.checked = false;
+  confirmation.disabled = true;
+  form.querySelector('#retry-uploaded-report').hidden = true;
+  form.querySelector('#retry-uploaded-report').disabled = true;
+  message.textContent = de ? 'Dokument wird bereitgestellt …' : 'Staging document…';
+  try {
+    const query = new URLSearchParams({ filingId: form.dataset.filingId, filename: file.name, language });
+    const response = await fetch(`/api/report-runs/${pageData.reportId}/upload?${query}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/octet-stream' },
+      body: file,
+    });
+    if (!response.ok) throw new Error((await response.text()).trim());
+    const result = await response.json();
+    if (typeof result.uploadId !== 'string' || !/^[a-f0-9-]{36}$/.test(result.uploadId)) throw new Error('Upload response was invalid.');
+    pageData.stagedUpload = { filingId: form.dataset.filingId, uploadId: result.uploadId };
+    form.querySelector('#retry-uploaded-report').hidden = false;
+    confirmation.disabled = false;
+    message.textContent = de
+      ? 'Dokument bereitgestellt. Bestätigen Sie unten, um einen neuen Bericht zu starten.'
+      : 'Document staged. Confirm below to start a new report.';
+  } catch (error) {
+    message.textContent = error.message || (de ? 'Hochladen fehlgeschlagen.' : 'Upload failed.');
     button.disabled = false;
   }
 });

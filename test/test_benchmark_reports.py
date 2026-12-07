@@ -21,6 +21,8 @@ class BenchmarkTests(unittest.TestCase):
         self.output = self.root / "benchmark.json"
         with patch.object(benchmark.legacy, "DB_PATH", self.db_path):
             db = benchmark.legacy.open_db()
+            if not any(row["name"] == "pipeline_version" for row in db.execute("PRAGMA table_info(report_runs)")):
+                db.execute("ALTER TABLE report_runs ADD COLUMN pipeline_version INTEGER NOT NULL DEFAULT 1")
             db.execute("INSERT INTO companies VALUES('company','US','1','Example','')")
             db.execute(
                 "INSERT INTO company_filings(id,company_id,source_key,market,url,title,form_type,filed_at,report_date) VALUES('primary','company','US:primary','US','https://www.sec.gov/primary','Current','10-K','2026-03-01','2025-12-31')"
@@ -28,7 +30,7 @@ class BenchmarkTests(unittest.TestCase):
             db.commit()
             db.close()
 
-    def run_benchmark(self, *, prior=None, exit_code=0, start_error=None):
+    def run_benchmark(self, *, prior=None, exit_code=0, start_error=None, timed_out=False):
         argv = [
             "benchmark_reports.py",
             "--primary",
@@ -44,6 +46,8 @@ class BenchmarkTests(unittest.TestCase):
             pid = 1
 
             def wait(self, timeout):
+                if timeout == 3600 and timed_out:
+                    raise benchmark.subprocess.TimeoutExpired("report worker", timeout)
                 return exit_code
 
         def start_worker(*_args, **_kwargs):
@@ -53,7 +57,22 @@ class BenchmarkTests(unittest.TestCase):
             run = db.execute("SELECT * FROM report_runs").fetchone()
             db.execute(
                 "UPDATE report_runs SET status=?,payload=? WHERE id=?",
-                ("running" if exit_code else "partial", json.dumps({"coverage": {"reviewed": 1}}), run["id"]),
+                (
+                    "running" if exit_code else "partial",
+                    json.dumps({
+                        "version": 2,
+                        "preprocessing": {"status": "ready"},
+                        "coverage": {"reviewed": 1, "total": 1},
+                        "summary": [{
+                            "evidence": [{
+                                "filingId": "primary",
+                                "anchor": "page-1",
+                                "quote": "Validated evidence",
+                            }]
+                        }],
+                    }),
+                    run["id"],
+                ),
             )
             db.commit()
             db.close()
@@ -62,7 +81,7 @@ class BenchmarkTests(unittest.TestCase):
         with (
             patch.object(sys, "argv", argv),
             patch.object(benchmark.subprocess, "Popen", side_effect=start_worker),
-            patch.object(benchmark.os, "killpg"),
+            patch.object(benchmark.scheduler.os, "killpg"),
             patch.object(benchmark.legacy, "DB_PATH", self.db_path),
             redirect_stdout(io.StringIO()),
         ):
@@ -105,6 +124,16 @@ class BenchmarkTests(unittest.TestCase):
             self.run_benchmark(prior="prior")
         self.assertFalse(self.output.exists())
 
+    def test_benchmark_cannot_run_static_demo_filings(self):
+        db = sqlite3.connect(self.db_path)
+        db.execute("UPDATE company_filings SET source_key='US:local-fictional:example'")
+        db.commit()
+        db.close()
+        with redirect_stderr(io.StringIO()) as error, self.assertRaises(SystemExit):
+            self.run_benchmark()
+        self.assertIn("Fictional demo reports are static", error.getvalue())
+        self.assertFalse(self.output.exists())
+
     def test_failed_worker_preserves_partial_checkpoint(self):
         self.assertEqual(self.run_benchmark(exit_code=1), 1)
         db = sqlite3.connect(self.db_path)
@@ -113,6 +142,23 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(run[0], "partial")
         self.assertIn("process failed", run[1])
         self.assertEqual(json.loads(run[2])["coverage"]["reviewed"], 1)
+
+    def test_timeout_preserves_only_a_post_gate_checkpoint(self):
+        self.assertEqual(self.run_benchmark(timed_out=True), 1)
+        db = sqlite3.connect(self.db_path)
+        run = db.execute("SELECT status,error,payload FROM report_runs").fetchone()
+        db.close()
+        self.assertEqual(run[0], "partial")
+        self.assertIn("deadline", run[1])
+        self.assertEqual(json.loads(run[2])["preprocessing"]["status"], "ready")
+
+    def test_benchmark_tags_run_with_v2_pipeline(self):
+        self.assertEqual(self.run_benchmark(), 0)
+        db = sqlite3.connect(self.db_path)
+        self.assertEqual(
+            db.execute("SELECT pipeline_version FROM report_runs").fetchone()[0], 2
+        )
+        db.close()
 
     def test_benchmark_cannot_overwrite_its_database(self):
         self.output = self.db_path

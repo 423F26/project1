@@ -2,10 +2,11 @@ import sys
 import io
 import json
 import sqlite3
-from contextlib import nullcontext, redirect_stderr
+from contextlib import nullcontext
 from types import SimpleNamespace
 import tempfile
 import unittest
+import weakref
 from urllib.error import HTTPError
 from unittest.mock import patch
 from pathlib import Path
@@ -19,6 +20,18 @@ class TinyTokenizer:
     def __call__(self, text, **kwargs):
         offsets = [(0, 0)] + [(index, index + 1) for index in range(len(text))] + [(0, 0)]
         return {"offset_mapping": offsets}
+
+
+class WordTokenizer:
+    def __call__(self, text, **_kwargs):
+        offsets = [(0, 0)]
+        cursor = 0
+        for token in text.split():
+            start = text.find(token, cursor)
+            offsets.append((start, start + len(token)))
+            cursor = start + len(token)
+        offsets.append((0, 0))
+        return {"offset_mapping": offsets, "input_ids": [list(range(len(offsets) - 2))]}
 
 
 class AnalysisWorkerTests(unittest.TestCase):
@@ -46,7 +59,7 @@ class AnalysisWorkerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             Path(temp, "model-revisions.json").write_text(json.dumps(revisions))
             with patch.object(worker, "MODEL_CACHE", Path(temp)), \
-                 patch.dict(worker.sys.modules, {"transformers": transformers}), \
+                 patch.dict(sys.modules, {"transformers": transformers}), \
                  patch.dict(worker.os.environ, {"HF_HUB_OFFLINE": "1"}):
                 worker.load_classifier()
                 worker.ensure_translation(None, None, None)
@@ -56,6 +69,28 @@ class AnalysisWorkerTests(unittest.TestCase):
             revisions[worker.TRANSLATION_ID], revisions[worker.TRANSLATION_ID],
         ])
         self.assertTrue(all(call[2]["local_files_only"] for call in calls))
+
+    def test_model_loaders_refuse_to_resolve_unpinned_revisions(self):
+        calls = []
+
+        class Loader:
+            def from_pretrained(self, *_args, **_kwargs):
+                calls.append("loaded")
+                return SimpleNamespace(eval=lambda: None)
+
+        transformers = SimpleNamespace(
+            AutoTokenizer=Loader(),
+            AutoModelForSequenceClassification=Loader(),
+            AutoModelForSeq2SeqLM=Loader(),
+        )
+        with tempfile.TemporaryDirectory() as temp, \
+             patch.object(worker, "MODEL_CACHE", Path(temp)), \
+             patch.dict(sys.modules, {"transformers": transformers}):
+            with self.assertRaisesRegex(RuntimeError, "pinned revision"):
+                worker.load_classifier()
+            with self.assertRaisesRegex(RuntimeError, "pinned revision"):
+                worker.ensure_translation(None, None, None)
+        self.assertEqual(calls, [])
 
     def test_issuer_match_requires_entity_report_period_language_and_verified_catalog_link(self):
         publication = {"companyNameAtTimeOfPublication": "Siemens Aktiengesellschaft", "language": "de",
@@ -249,156 +284,261 @@ class AnalysisWorkerTests(unittest.TestCase):
         self.assertEqual(result["label"], "negative")
         self.assertEqual(set(result["scores"]), {"positive", "negative", "neutral"})
 
-    def test_interrupted_jobs_return_to_queue_after_restart(self):
-        db = sqlite3.connect(":memory:")
-        self.addCleanup(db.close)
-        db.executescript((MODULE.parent / "analysis-schema.sql").read_text())
-        db.execute("INSERT INTO analysis_jobs (id, source_key, market, filing_url, title, status, created_at, updated_at) VALUES ('id', 'key', 'US', 'https://www.sec.gov/x', 'title', 'classifying', '2026-01-01', '2026-01-01')")
-        worker.recover_interrupted(db)
-        self.assertEqual(db.execute("SELECT status FROM analysis_jobs WHERE id='id'").fetchone()[0], "queued")
-
-    def test_translation_model_loading_is_reported_as_translating(self):
+    def test_open_db_migrates_legacy_rows_once_and_preserves_history(self):
         with tempfile.TemporaryDirectory() as temp:
-            db = sqlite3.connect(":memory:")
-            db.row_factory = sqlite3.Row
-            db.executescript((MODULE.parent / "analysis-schema.sql").read_text())
-            db.execute("INSERT INTO analysis_jobs (id, source_key, market, filing_url, title, status, created_at, updated_at) VALUES ('id', 'key', 'DE', 'https://www.unternehmensregister.de/de/publication?payload=abc', 'title', 'fetching', '2026-01-01', '2026-01-01')")
-            job = db.execute("SELECT * FROM analysis_jobs").fetchone()
-            with patch.object(worker, "SOURCE_DIR", Path(temp)), patch.object(worker, "TEMP_DIR", Path(temp)), \
-                 patch.object(worker, "filing_text", return_value=(b"source", "financial statement " * 70, [job["filing_url"]])), \
-                 patch.object(worker, "ensure_translation", side_effect=RuntimeError("model loading failed")):
-                with self.assertRaises(RuntimeError):
-                    worker.process(db, job, [None] * 5)
-            self.assertEqual(db.execute("SELECT status FROM analysis_jobs").fetchone()[0], "translating")
-            self.assertEqual(list(Path(temp).iterdir()), [])
-            db.close()
+            db_path = Path(temp) / "analysis.sqlite"
+            old = sqlite3.connect(db_path)
+            old.executescript("""
+                CREATE TABLE companies(id TEXT PRIMARY KEY, market TEXT, identity TEXT, name TEXT, ticker TEXT);
+                CREATE TABLE analysis_jobs(
+                    id TEXT PRIMARY KEY, source_key TEXT UNIQUE, market TEXT, filing_url TEXT,
+                    cik TEXT DEFAULT '', accession TEXT DEFAULT '', title TEXT, form_type TEXT DEFAULT '',
+                    status TEXT, error TEXT DEFAULT '', result_path TEXT DEFAULT '',
+                    artifact_bytes INTEGER DEFAULT 0, created_at TEXT, updated_at TEXT, completed_at TEXT DEFAULT ''
+                );
+                CREATE TABLE report_runs(
+                    id TEXT PRIMARY KEY, company_id TEXT, primary_id TEXT, prior_id TEXT,
+                    filing_ids TEXT, status TEXT, stage TEXT, error TEXT DEFAULT '',
+                    created_at TEXT, completed_at TEXT DEFAULT '', payload TEXT, artifact_bytes INTEGER DEFAULT 0
+                );
+                CREATE TABLE company_assessments(
+                    company_id TEXT PRIMARY KEY, payload TEXT NOT NULL, updated_at TEXT NOT NULL
+                );
+                INSERT INTO companies VALUES('c', 'US', '1', 'Example', '');
+                INSERT INTO report_runs(id,company_id,primary_id,filing_ids,status,stage,created_at)
+                    VALUES('queued','c','f','["f"]','queued','queued','2026-01-01');
+                INSERT INTO report_runs(id,company_id,primary_id,filing_ids,status,stage,created_at)
+                    VALUES('running','c','f','["f"]','running','reviewing','2026-01-01');
+                INSERT INTO report_runs(id,company_id,primary_id,filing_ids,status,stage,created_at)
+                    VALUES('complete','c','f','["f"]','complete','finished','2026-01-01');
+                INSERT INTO analysis_jobs(id,source_key,market,filing_url,title,status,result_path,artifact_bytes,created_at,updated_at)
+                    VALUES('active','a','US','https://www.sec.gov/x','Active','classifying','',0,'2026-01-01','2026-01-01');
+                INSERT INTO analysis_jobs(id,source_key,market,filing_url,title,status,result_path,artifact_bytes,created_at,updated_at)
+                    VALUES('history','h','US','https://www.sec.gov/y','History','complete','history.json',123,'2025-01-01','2025-01-01');
+                INSERT INTO company_assessments VALUES('c','{"old":true}','2026-01-01');
+            """)
+            old.close()
 
-    def test_english_publications_bypass_translation_and_report_only_models_used_by_this_job(self):
-        passage = ("Revenue increased and operating costs declined. " * 4).strip()
-        for market, language, cached in [("DE", "en", False), ("DE", "en", True), ("DE", "de", False),
-                                          ("DE", None, False), ("US", None, True)]:
-            with self.subTest(market=market, language=language, cached=cached), tempfile.TemporaryDirectory() as temp:
-                db = sqlite3.connect(":memory:")
-                db.row_factory = sqlite3.Row
-                db.executescript((MODULE.parent / "analysis-schema.sql").read_text())
-                db.execute("INSERT INTO analysis_jobs (id, source_key, market, filing_url, title, status, created_at, updated_at) VALUES ('id', 'key', ?, 'https://www.unternehmensregister.de/de/publication?payload=abc', 'title', 'fetching', '2026-01-01', '2026-01-01')", (market,))
-                job = db.execute("SELECT * FROM analysis_jobs").fetchone()
-                stream = json.dumps({"language": "de", "publication": {"language": language, "publicationText": None}})
-                source = ('<script>self.__next_f.push(' + json.dumps([1, stream]) + ')</script>').encode()
-                translator = SimpleNamespace(config=SimpleNamespace(_commit_hash="translation-revision"))
-                classifier = SimpleNamespace(config=SimpleNamespace(_commit_hash="classifier-revision"))
-                models = [None, TinyTokenizer(), classifier, translator if cached else None, TinyTokenizer() if cached else None]
-                with patch.object(worker, "SOURCE_DIR", Path(temp)), patch.object(worker, "TEMP_DIR", Path(temp)), \
-                     patch.object(worker, "filing_text", return_value=(source, passage, [job["filing_url"]])), \
-                     patch.object(worker, "ensure_translation", return_value=(translator, TinyTokenizer())) as load, \
-                     patch.object(worker, "load_classifier", return_value=(TinyTokenizer(), classifier)), \
-                     patch.object(worker, "translate_text", return_value="Translated financial statement.") as translate, \
-                     patch.object(worker, "classify", return_value={"label": "neutral"}) as classify:
-                    worker.process(db, job, models)
-                result = json.loads((Path(temp) / "id.result.json").read_text())
-                self.assertEqual(db.execute("SELECT status FROM analysis_jobs").fetchone()[0], "complete")
-                needs_translation = market == "DE" and language != "en"
-                self.assertEqual(load.call_count, int(needs_translation))
-                self.assertEqual(translate.call_count, int(needs_translation))
-                classify.assert_called_once()
-                self.assertEqual(classify.call_args.args[-1], "Translated financial statement." if needs_translation else passage)
-                self.assertEqual(result["passages"][0]["original"], passage)
-                self.assertEqual(result["passages"][0]["translation"], "Translated financial statement." if needs_translation else None)
-                self.assertEqual(result["translation_model"], worker.TRANSLATION_ID if needs_translation else None)
-                self.assertEqual(result["translation_revision"], "translation-revision" if needs_translation else None)
+            with patch.object(worker, "DB_PATH", db_path):
+                db = worker.open_db()
+                self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 2)
+                columns = {row["name"] for row in db.execute("PRAGMA table_info(report_runs)")}
+                self.assertTrue({"pipeline_version", "upload_ids"} <= columns)
+                reports = {
+                    row["id"]: row["status"]
+                    for row in db.execute(
+                        "SELECT id,status FROM report_runs WHERE id IN ('queued','running')"
+                    )
+                }
+                self.assertEqual(reports, {"queued": "unavailable", "running": "unavailable"})
+                self.assertEqual(
+                    db.execute("SELECT status FROM report_runs WHERE id='complete'").fetchone()[0],
+                    "complete",
+                )
+                self.assertEqual(
+                    db.execute("SELECT status FROM analysis_jobs WHERE id='active'").fetchone()[0],
+                    "unavailable",
+                )
+                history = db.execute(
+                    "SELECT status,result_path,artifact_bytes FROM analysis_jobs WHERE id='history'"
+                ).fetchone()
+                self.assertEqual(tuple(history), ("complete", "history.json", 123))
+                self.assertIsNone(db.execute("SELECT * FROM company_assessments").fetchone())
+                db.execute("INSERT INTO company_assessments VALUES('c','{\"new\":true}','2026-02-01')")
+                db.commit()
                 db.close()
 
-    def test_uploaded_document_is_analyzed_offline_with_provenance_and_integrity_check(self):
-        with tempfile.TemporaryDirectory() as temp:
-            db = sqlite3.connect(":memory:"); db.row_factory = sqlite3.Row
-            db.executescript((MODULE.parent / "analysis-schema.sql").read_text())
-            db.execute("INSERT INTO analysis_jobs (id, source_key, market, filing_url, title, status, created_at, updated_at) VALUES ('id', 'upload', 'DE', 'https://www.unternehmensregister.de/de/publication?payload=abc', 'title', 'queued', '2026-01-01', '2026-01-01')")
-            document = ("Revenue increased and operating costs declined. " * 25).encode()
-            digest = worker.hashlib.sha256(document).hexdigest()
-            db.execute("INSERT INTO analysis_uploads VALUES ('id', 'statement.txt', 'text/plain', 'en', ?)", (digest,))
-            db.execute("UPDATE analysis_jobs SET artifact_bytes=?", (len(document),)); db.commit()
-            job = db.execute("SELECT * FROM analysis_jobs").fetchone()
-            with patch.object(worker, "SOURCE_DIR", Path(temp)), patch.object(worker, "TEMP_DIR", Path(temp)), patch.object(worker, "UPLOAD_DIR", Path(temp)), \
-                 patch.object(worker, "filing_text") as fetch, patch.object(worker, "ensure_translation") as translate, \
-                 patch.object(worker, "classify", return_value={"label": "neutral"}):
-                (Path(temp) / 'id.upload').write_bytes(b"modified")
-                with self.assertRaisesRegex(worker.Unavailable, "integrity check"):
-                    worker.process(db, job, [None, TinyTokenizer(), None, None, None])
-                (Path(temp) / 'id.upload').write_bytes(document)
-                classifier = SimpleNamespace(config=SimpleNamespace(_commit_hash="revision"))
-                worker.process(db, job, [None, TinyTokenizer(), classifier, None, None])
-                fetch.assert_not_called(); translate.assert_not_called()
-            result = json.loads((Path(temp) / 'id.result.json').read_text())
-            self.assertEqual(result['source']['retrieval'], 'manual_upload')
-            self.assertEqual(result['source']['upload']['sha256'], digest)
-            self.assertTrue(result['source']['upload']['user_supplied'])
-            self.assertEqual(result['source']['documents'], [])
-            self.assertEqual((Path(temp) / 'id.source').read_bytes(), document)
-            self.assertFalse((Path(temp) / 'id.upload').exists())
-            self.assertIsNone(db.execute("SELECT * FROM analysis_uploads").fetchone())
-            self.assertEqual(db.execute("SELECT status FROM analysis_jobs").fetchone()[0], 'complete')
-            db.close()
+                reopened = worker.open_db()
+                self.assertEqual(reopened.execute("PRAGMA user_version").fetchone()[0], 2)
+                self.assertEqual(
+                    reopened.execute("SELECT payload FROM company_assessments WHERE company_id='c'").fetchone()[0],
+                    '{"new":true}',
+                )
+                self.assertEqual(
+                    reopened.execute("SELECT status FROM report_runs WHERE id='queued'").fetchone()[0],
+                    "unavailable",
+                )
+                reopened.close()
 
-    def test_unexpected_failure_records_stage_and_logs_traceback_without_exposing_details_in_ui(self):
-        with tempfile.TemporaryDirectory() as temp:
-            db = sqlite3.connect(":memory:")
-            db.row_factory = sqlite3.Row
-            db.executescript((MODULE.parent / "analysis-schema.sql").read_text())
-            db.execute("INSERT INTO analysis_jobs (id, source_key, market, filing_url, title, status, created_at, updated_at) VALUES ('id', 'key', 'DE', 'https://www.unternehmensregister.de/de/publication?payload=abc', 'title', 'queued', '2026-01-01', '2026-01-01')")
-            job = db.execute("SELECT * FROM analysis_jobs").fetchone()
-            def fail(*_args):
-                db.execute("UPDATE analysis_jobs SET status='translating' WHERE id='id'")
-                db.commit()
-                raise TypeError("internal model diagnostic")
-            logs = io.StringIO()
-            with patch.dict(worker.sys.modules, {"torch": SimpleNamespace(backends=SimpleNamespace())}), \
-                 patch.object(worker, "open_db", return_value=db), patch.object(worker, "SOURCE_DIR", Path(temp)), \
-                 patch.object(worker, "TEMP_DIR", Path(temp)), patch.object(worker, "load_models", return_value=[None] * 5), \
-                 patch.object(worker, "claim", side_effect=[job, KeyboardInterrupt]), \
-                 patch.object(worker, "process", side_effect=fail), redirect_stderr(logs):
-                with self.assertRaises(KeyboardInterrupt):
-                    worker.run()
-            row = db.execute("SELECT status, error FROM analysis_jobs").fetchone()
-            self.assertEqual(row["status"], "failed")
-            self.assertIn("during translating (TypeError)", row["error"])
-            self.assertNotIn("internal model diagnostic", row["error"])
-            self.assertIn("Traceback", logs.getvalue())
-            self.assertIn("TypeError: internal model diagnostic", logs.getvalue())
-            db.close()
+    def test_translation_rejects_generation_capped_with_forced_eos(self):
+        torch = SimpleNamespace(inference_mode=nullcontext)
+        tokenizer = lambda *_args, **_kwargs: {"input_ids": SimpleNamespace(shape=(1, 40))}
+        model = SimpleNamespace(generate=lambda **kwargs: SimpleNamespace(shape=(1, kwargs["max_new_tokens"] + 1)))
+        with self.assertRaisesRegex(worker.Unavailable, "translation exceeded the output limit"):
+            worker.translate_text(torch, tokenizer, model, "Umsatz steigt.")
 
-    def test_quota_prunes_oldest_completed_jobs_only(self):
-        with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as temp:
-            previous_source, previous_limit = worker.SOURCE_DIR, worker.MAX_STORAGE
-            worker.SOURCE_DIR = Path(temp)
-            worker.MAX_STORAGE = 10
-            try:
-                db = sqlite3.connect(":memory:")
-                db.row_factory = sqlite3.Row
-                db.executescript((MODULE.parent / "analysis-schema.sql").read_text())
-                for job_id, date, status, size in [
-                    ("old", "2026-01-01", "complete", 5),
-                    ("new", "2026-02-01", "complete", 5),
-                    ("active", "2026-03-01", "classifying", 0),
-                ]:
-                    db.execute("INSERT INTO analysis_jobs (id, source_key, market, filing_url, title, status, artifact_bytes, created_at, updated_at, completed_at) VALUES (?, ?, 'US', 'https://www.sec.gov/x', ?, ?, ?, ?, ?, ?)",
-                               (job_id, job_id, job_id, status, size, date, date, date if status == "complete" else ""))
-                    (worker.SOURCE_DIR / f"{job_id}.source").write_text("artifact")
-                db.commit()
-                self.assertTrue(worker.prune_for(db, 5, "active"))
-                remaining = {row[0] for row in db.execute("SELECT id FROM analysis_jobs")}
-                self.assertEqual(remaining, {"new", "active"})
-                self.assertFalse((worker.SOURCE_DIR / "old.source").exists())
-                self.assertTrue((worker.SOURCE_DIR / "new.source").exists())
-                self.assertTrue((worker.SOURCE_DIR / "active.source").exists())
-                self.assertEqual(db.execute("SELECT artifact_bytes FROM analysis_jobs WHERE id='active'").fetchone()[0], 5)
-                db.execute("INSERT INTO analysis_jobs (id, source_key, market, filing_url, title, status, artifact_bytes, created_at, updated_at) VALUES ('upload', 'upload', 'DE', 'https://www.unternehmensregister.de/de/publication/x', 'upload', 'queued', 8, '', '')")
-                db.commit()
-                self.assertFalse(worker.prune_for(db, 5, "active"))
-                self.assertIsNotNone(db.execute("SELECT id FROM analysis_jobs WHERE id='new'").fetchone())
-                self.assertTrue((worker.SOURCE_DIR / "new.source").exists())
-                db.close()
-            finally:
-                worker.SOURCE_DIR, worker.MAX_STORAGE = previous_source, previous_limit
+    def test_prepare_report_excerpts_uses_source_language_and_exact_keys(self):
+        events, stages, translated = [], [], []
+        translator_refs = []
+        classifier = SimpleNamespace(config=SimpleNamespace(_commit_hash="a" * 40))
+        class Model:
+            def __init__(self, revision):
+                self.config = SimpleNamespace(_commit_hash=revision)
+
+        fake_torch = SimpleNamespace(
+            set_num_threads=lambda _: None,
+            set_num_interop_threads=lambda _: None,
+            backends=SimpleNamespace(mkldnn=SimpleNamespace(enabled=False)),
+        )
+
+        def ensure_translation(*_args):
+            events.append("load-translator")
+            model, tokenizer = Model("b" * 40), WordTokenizer()
+            translator_refs.extend((weakref.ref(model), weakref.ref(tokenizer)))
+            return model, tokenizer
+
+        def translate(_torch, _tokenizer, _model, text):
+            translated.append(text)
+            events.append("translate")
+            return "English: " + text
+
+        def load_classifier():
+            self.assertTrue(all(ref() is None for ref in translator_refs))
+            events.append("load-classifier")
+            return WordTokenizer(), classifier
+
+        def classify(_torch, _tokenizer, _model, _text):
+            events.append("classify")
+            return {
+                "label": "neutral",
+                "scores": {"positive": 0.1, "negative": 0.2, "neutral": 0.7},
+            }
+
+        excerpts = [
+            {"filingId": "de-filing", "anchor": "a-1", "start": 20, "end": 41, "text": "Umsatz steigt"},
+            {"filingId": "de-filing", "anchor": "a-2", "start": 50, "end": 70, "text": "Kosten sinken"},
+            {"filingId": "en-filing", "anchor": "e-1", "start": 2, "end": 14, "text": "Revenue grows"},
+        ]
+        with patch.dict(sys.modules, {"torch": fake_torch}), \
+             patch.object(worker, "ensure_translation", side_effect=ensure_translation) as load_translation, \
+             patch.object(worker, "translate_text", new=translate), \
+             patch.object(worker, "load_classifier", side_effect=load_classifier), \
+             patch.object(worker, "classify", side_effect=classify):
+            result, provenance = worker.prepare_report_excerpts(
+                excerpts,
+                {"de-filing": "de", "en-filing": "en"},
+                lambda stage, fid: stages.append((stage, fid)),
+                1e20,
+            )
+
+        self.assertEqual(stages, [
+            ("translating", "de-filing"),
+            ("classifying", "de-filing"),
+            ("classifying", "en-filing"),
+        ])
+        self.assertEqual(load_translation.call_count, 1)
+        self.assertEqual(translated, ["Umsatz steigt", "Kosten sinken"])
+        self.assertEqual(
+            list(result),
+            [("de-filing", "a-1", 20, 41), ("de-filing", "a-2", 50, 70), ("en-filing", "e-1", 2, 14)],
+        )
+        self.assertEqual(result[("de-filing", "a-1", 20, 41)]["english"], "English: Umsatz steigt")
+        self.assertEqual(result[("de-filing", "a-2", 50, 70)]["english"], "English: Kosten sinken")
+        self.assertIsNone(result[("en-filing", "e-1", 2, 14)]["english"])
+        self.assertEqual(
+            result[("en-filing", "e-1", 2, 14)]["probabilities"],
+            {"positive": 0.1, "negative": 0.2, "neutral": 0.7},
+        )
+        self.assertEqual(events[0], "load-translator")
+        self.assertLess(events.index("translate"), events.index("load-classifier"))
+        from report_worker import validate_preprocessing
+
+        self.assertEqual(provenance["finbertRevision"], "a" * 40)
+        self.assertEqual(provenance["translationRevision"], "b" * 40)
+        validate_preprocessing(excerpts, {"de-filing": "de", "en-filing": "en"}, (result, provenance))
+
+    def test_translation_keeps_a_token_bounded_passage_whole_without_offsets(self):
+        class SlowTokenizer(WordTokenizer):
+            def __call__(self, text, **kwargs):
+                if kwargs.get("return_offsets_mapping"):
+                    raise NotImplementedError
+                return super().__call__(text, **kwargs)
+
+        text = "Umsatz und Kosten blieben stabil. " * 16
+        self.assertGreater(len(text), 500)
+        self.assertEqual(worker._bounded_chunks(SlowTokenizer(), text, 448), [text])
+
+    def test_prepare_report_excerpts_token_weights_chunks_and_releases_models(self):
+        translator_refs, classifier_refs = [], []
+        classifier_inputs = []
+        fake_torch = SimpleNamespace(
+            set_num_threads=lambda _: None,
+            set_num_interop_threads=lambda _: None,
+            backends=SimpleNamespace(mkldnn=SimpleNamespace(enabled=False)),
+        )
+
+        class Model:
+            def __init__(self, revision):
+                self.config = SimpleNamespace(_commit_hash=revision)
+
+        def ensure_translation(*_args):
+            model, tokenizer = Model("translation-pin"), WordTokenizer()
+            translator_refs.extend((weakref.ref(model), weakref.ref(tokenizer)))
+            return model, tokenizer
+
+        def load_classifier():
+            self.assertTrue(all(ref() is None for ref in translator_refs))
+            model, tokenizer = Model("finbert-pin"), WordTokenizer()
+            classifier_refs.extend((weakref.ref(model), weakref.ref(tokenizer)))
+            return tokenizer, model
+
+        def classify(_torch, _tokenizer, _model, text):
+            classifier_inputs.append(text)
+            if len(classifier_inputs) == 1:
+                return {"label": "positive", "scores": {"positive": 1.0, "negative": 0.0, "neutral": 0.0}}
+            return {"label": "negative", "scores": {"positive": 0.0, "negative": 1.0, "neutral": 0.0}}
+
+        excerpt = {
+            "filingId": "en-filing", "anchor": "long", "start": 0, "end": 3000,
+            "text": " ".join(f"word{i}" for i in range(481)),
+        }
+        with patch.dict(sys.modules, {"torch": fake_torch}), \
+             patch.object(worker, "ensure_translation", side_effect=ensure_translation), \
+             patch.object(worker, "load_classifier", side_effect=load_classifier), \
+             patch.object(worker, "classify", side_effect=classify) as classify_mock:
+            result, _ = worker.prepare_report_excerpts(
+                [excerpt], {"en-filing": "en"}, lambda *_: None, 1e20
+            )
+            classify_mock.reset_mock()
+
+        item = result[("en-filing", "long", 0, 3000)]
+        self.assertEqual([len(text.split()) for text in classifier_inputs], [480, 1])
+        self.assertEqual(" ".join(classifier_inputs).split(), excerpt["text"].split())
+        self.assertAlmostEqual(item["probabilities"]["positive"], 480 / 481)
+        self.assertAlmostEqual(item["probabilities"]["negative"], 1 / 481)
+        self.assertEqual(item["label"], "positive")
+        self.assertIsNone(item["english"])
+        self.assertEqual(translator_refs, [])
+        self.assertTrue(all(ref() is None for ref in classifier_refs))
+
+    def test_prepare_report_excerpts_rejects_incomplete_pieces_and_invalid_outputs(self):
+        excerpt = {"filingId": "f", "anchor": "a", "start": 1, "end": 4, "text": "text"}
+        for invalid in [{**excerpt, "text": ""}, {key: value for key, value in excerpt.items() if key != "end"}]:
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                worker.prepare_report_excerpts([invalid], {"f": "en"}, lambda *_: None, 1e20)
+
+        fake_torch = SimpleNamespace(
+            set_num_threads=lambda _: None,
+            set_num_interop_threads=lambda _: None,
+            backends=SimpleNamespace(mkldnn=SimpleNamespace(enabled=False)),
+        )
+        bad_outputs = [
+            {"label": "mixed", "scores": {"positive": 1, "negative": 0, "neutral": 0}},
+            {"label": "positive", "scores": {"positive": float("nan"), "negative": 0, "neutral": 1}},
+            {"label": "positive", "scores": {"positive": 1.1, "negative": 0, "neutral": 0}},
+            {"label": "positive", "scores": {"positive": 0.2, "negative": 0.2, "neutral": 0.2}},
+        ]
+        for output in bad_outputs:
+            with self.subTest(output=output), patch.dict(sys.modules, {"torch": fake_torch}), \
+                 patch.object(
+                     worker, "load_classifier",
+                     return_value=(WordTokenizer(), SimpleNamespace(config=SimpleNamespace(_commit_hash="finbert-pin"))),
+                 ), \
+                 patch.object(worker, "classify", return_value=output), \
+                 self.assertRaises(ValueError):
+                worker.prepare_report_excerpts(
+                    [excerpt], {"f": "en"}, lambda *_: None, 1e20
+                )
 
 
 if __name__ == "__main__":

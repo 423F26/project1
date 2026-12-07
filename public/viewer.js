@@ -1,7 +1,7 @@
 const viewer = document.getElementById('viewer'),
   status = document.getElementById('status');
 const normalize = (s) => s.replace(/\s+/g, ' ').trim();
-const source = '/documents/' + pageData.id + '/source';
+const source = '/documents/' + pageData.id + '/source' + (pageData.sourceHash ? '?report=' + encodeURIComponent(pageData.reportId) + '&sourceHash=' + pageData.sourceHash : '');
 const selected = new URLSearchParams(location.search).get('anchor');
 const selectedKey = new URLSearchParams(location.search).get('evidence');
 let frame = null,
