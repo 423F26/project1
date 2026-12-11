@@ -340,13 +340,28 @@ function createServer(options) {
         if (catalog) {
           result = catalog.saveSearch(result);
           const local = catalog.lookup(market,company.trim());
+          const analysesFor = (id) => id ? catalog.company(id)?.reports?.filter(({ status }) => status === 'complete').map(({ id: reportId, status, created_at }) => ({ id: reportId, status, createdAt: created_at })) ?? [] : [];
+          const currentAnalysisFilingFor = (id) => {
+            if (!id) return null;
+            const report = catalog.latestReport(id);
+            const filing = report?.primary_id ? catalog.filing(report.primary_id) : null;
+            return filing ? { filingId: filing.id, title: filing.title, formType: filing.form_type, date: filing.report_date || filing.filed_at, filedAt: filing.filed_at } : null;
+          };
           if (market === 'US') {
             const ids=new Set(result.companies.map(c=>c.companyId));
-            result.companies.push(...local.filter(c=>!ids.has(c.id)).map(c=>({name:c.name,ticker:c.ticker,cik:c.identity,companyId:c.id,filings:[]})));
+            result.companies.push(...local.filter(c=>!ids.has(c.id)).map(c=>{
+              const currentAnalysisFiling=currentAnalysisFilingFor(c.id);
+              return {name:c.name,ticker:c.ticker,cik:c.identity,companyId:c.id,filings:currentAnalysisFiling ? [currentAnalysisFiling] : [],currentAnalysisFiling};
+            }));
             result.companies=result.companies.slice(0,5);
           } else {
             const ids=new Set(result.filings.map(f=>f.companyId));
             for(const c of local.filter(c=>!ids.has(c.id)))result.filings.push(...catalog.company(c.id).filings.slice(0,1).map(f=>({company:c.name,companyId:c.id,filingId:f.id,title:f.title,date:f.filed_at,url:f.url,information:f.form_type})));
+          }
+          if (market === 'US') {
+            result.companies = result.companies.map(company => ({ ...company, analyses: analysesFor(company.companyId), currentAnalysisFiling: company.currentAnalysisFiling || currentAnalysisFilingFor(company.companyId) }));
+          } else {
+            result.filings = result.filings.map(filing => ({ ...filing, analyses: analysesFor(filing.companyId) }));
           }
         }
         return reply(response, 200, JSON.stringify(result), { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
@@ -354,7 +369,13 @@ function createServer(options) {
         if (catalog && (!(error instanceof SearchError) || error.status !== 400)) {
           const cached = catalog.lookup(market, company.trim());
           if (cached.length) {
-            const result = market === 'US' ? {market, companies:cached.map(c => ({name:c.name,ticker:c.ticker,cik:c.identity,companyId:c.id,filings:[]}))} : {market,filings:cached.flatMap(c => catalog.company(c.id).filings.map(f => ({company:c.name,companyId:c.id,filingId:f.id,title:f.title,date:f.filed_at,url:f.url,information:f.form_type})))};
+            const analysesFor = (id) => catalog.company(id)?.reports?.filter(({ status }) => status === 'complete').map(({ id: reportId, status, created_at }) => ({ id: reportId, status, createdAt: created_at })) ?? [];
+            const currentAnalysisFilingFor = (id) => {
+              const report = catalog.latestReport(id);
+              const filing = report?.primary_id ? catalog.filing(report.primary_id) : null;
+              return filing ? { filingId: filing.id, title: filing.title, formType: filing.form_type, date: filing.report_date || filing.filed_at, filedAt: filing.filed_at } : null;
+            };
+            const result = market === 'US' ? {market, companies:cached.map(c => { const currentAnalysisFiling = currentAnalysisFilingFor(c.id); return {name:c.name,ticker:c.ticker,cik:c.identity,companyId:c.id,filings:currentAnalysisFiling ? [currentAnalysisFiling] : [],currentAnalysisFiling,analyses:analysesFor(c.id)}; })} : {market,filings:cached.flatMap(c => catalog.company(c.id).filings.map(f => ({company:c.name,companyId:c.id,filingId:f.id,title:f.title,date:f.filed_at,url:f.url,information:f.form_type,analyses:analysesFor(c.id)})))};
             return reply(response,200,JSON.stringify({...result,cachedOnly:true}),{'content-type':'application/json; charset=utf-8'});
           }
         }

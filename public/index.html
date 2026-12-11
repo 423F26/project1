@@ -38,6 +38,9 @@
     .search-primary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: end; }
     .search-field label { display: block; margin-bottom: 7px; font-size: 14px; line-height: 1.5; }
     .search-field input, .search-field select { width: 100%; min-width: 0; min-height: 46px; padding: 10px 12px; border: 1px solid var(--control); border-radius: 8px; background: #000; color: var(--text); font: inherit; }
+    .search-field select, .filter-controls select { appearance: none; -webkit-appearance: none; padding-right: 36px; }
+    .search-field:has(> select), .filter-controls label:has(> select) { position: relative; }
+    .search-field:has(> select)::after, .filter-controls label:has(> select)::after { position: absolute; right: 14px; bottom: 20px; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); content: ''; pointer-events: none; }
     .search-field input { min-height: 54px; padding: 12px 16px; font-size: 18px; }
     .search-primary button { min-height: 54px; padding-inline: 22px; border-color: var(--accent); border-radius: 8px; background: var(--accent); color: #000; font-weight: 600; }
     .search-primary button:hover:not(:disabled) { background: #fff; }
@@ -49,7 +52,7 @@
 
     .filter-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-top: 16px; padding: 0 0 20px; }
     .filter-controls label { display: grid; gap: 5px; color: var(--muted); }
-    .filter-controls select { min-height: 44px; padding: 7px 10px; border: 1px solid var(--control); border-radius: 8px; background: #000; color: var(--text); font: inherit; }
+    .filter-controls select { min-height: 44px; padding: 7px 36px 7px 10px; border: 1px solid var(--control); border-radius: 8px; background: #000; color: var(--text); font: inherit; }
     article { display: grid; grid-template-columns: 104px minmax(0, 1fr); column-gap: 24px; padding: 28px 0; border-bottom: 1px solid var(--separator); }
     .meta { grid-column: 1; grid-row: 1 / 4; padding-top: 4px; font-variant-numeric: tabular-nums; line-height: 1.5; overflow-wrap: anywhere; }
     .publisher { display: block; margin-bottom: 6px; color: var(--text); font-weight: 500; }
@@ -95,10 +98,6 @@
     .company-count { color: var(--muted); font-size: 14px; }
     .company-toggle { padding-inline: 10px; }
     .company-toggle:hover { background: transparent; color: #fff; }
-    .company-select-all { padding-inline: 10px; }
-    .company-select-all:hover { background: transparent; color: #fff; }
-    .company-select-all[aria-pressed="true"] { color: var(--accent); }
-    .company-selection-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding-block: 8px; }
     .company-details { padding: 0 0 20px; }
     .result-company-meta, .result-filing-meta { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
     .result-filings { margin: 10px 0 0; padding: 0; list-style: none; }
@@ -106,13 +105,10 @@
     .result-filing-meta { grid-column: 1; }
     .result-filings a { color: var(--text); text-decoration: underline; text-decoration-color: #b8b8b8; text-underline-offset: 4px; }
     .result-filings a:hover { color: var(--accent); }
-    .filing-selection-button { grid-column: 2; grid-row: 1 / span 2; padding-inline: 10px; border-radius: 8px; font-size: 14px; }
-    .filing-selection-button[aria-pressed="true"] { border-color: var(--accent); background: var(--surface); }
-    .selection-toolbar { display: flex; align-items: center; gap: 16px; padding: 18px 0 6px; }
-    .selection-toolbar[hidden] { display: none; }
-    .selection-title { font-weight: 500; }
-    .selection-count { color: var(--muted); font-size: 13px; }
-    .company-page-link { display: inline-block; margin: 4px 12px 4px 0; }
+    .saved-analysis-list { margin: 10px 0 0; padding: 0; list-style: none; }
+    .saved-analysis-list li { padding: 10px 0; border-top: 1px solid var(--separator); }
+    .saved-analysis-list a { color: var(--text); text-underline-offset: 4px; }
+    .saved-analysis-meta { display: block; color: var(--muted); font-size: 13px; }
     @media (max-width: 760px) {
       body { padding: 24px 24px 88px; }
       h1 { font-size: 34px; }
@@ -125,7 +121,6 @@
       h1 { font-size: 30px; letter-spacing: -.5px; }
       .search-grid, .search-primary { grid-template-columns: minmax(0, 1fr); }
       .search-field input { font-size: 16px; }
-      .selection-toolbar { align-items: flex-start; flex-wrap: wrap; }
       .company-result-header { align-items: flex-start; flex-wrap: wrap; }
       .company-result-actions { justify-content: flex-end; flex-wrap: wrap; gap: 8px 12px; }
       .feed-pagination { gap: 4px; flex-wrap: wrap; }
@@ -174,9 +169,6 @@
   <section id="company-results" class="company-results" aria-labelledby="results-heading" hidden>
     <div class="results-header"><h2 id="results-heading" tabindex="-1" data-de="Suchergebnisse">Search results</h2><button id="back-to-feed" type="button" data-de="Aktuelle Berichte">Recent Filings</button></div>
     <p id="search-status" class="search-status" role="status"></p>
-    <div id="selection-toolbar" class="selection-toolbar" hidden>
-      <div><p class="selection-title" data-de="Berichte für den Unternehmensbericht auswählen">Select filings for the company report</p><p id="selection-count" class="selection-count" aria-live="polite"></p></div>
-    </div>
     <div id="search-results"></div>
   </section>
   <section class="feed" aria-labelledby="feed-heading">
@@ -206,7 +198,6 @@
     );
     let lastSearchResult = null;
     let pendingSearchMessage = '';
-    const selectedFilingKeys = new Set();
     function showLanguage(language) {
       const viewState = lastSearchResult === null ? null : {
         resultsHidden: document.getElementById('company-results').hidden,
@@ -238,7 +229,6 @@
         }
         document.getElementById('company-results').hidden = viewState.resultsHidden;
         document.querySelector('.feed').hidden = viewState.feedHidden;
-        syncSelectionControls();
       }
     }
     function refreshMarketPresentation() {
@@ -272,11 +262,9 @@
     const companyResultsContent = document.getElementById('search-results');
     const companySearchStatus = document.getElementById('search-status');
     const companySearchButton = document.getElementById('company-search-submit');
-    const selectionToolbar = document.getElementById('selection-toolbar');
-    const selectionCount = document.getElementById('selection-count');
     const searchCopy = {
-      en: { loading: 'Searching selected market…', noCompanies: 'No matching company found in this market.', noFilings: 'No filings match the selected type and reporting year.', noFilingsCompany: 'No matching filings for this company.', noGermanFilings: 'No matching publications were found in the German register.', filed: 'Filed', period: 'Reporting period', cik: 'CIK', ticker: 'Ticker', recent: 'Recent Filings', showMore: 'Show more', showLess: 'Show less', select: 'Select', selected: 'Selected', selectAll: 'Select all', deselectAll: 'Deselect all', selectedCount: count => `${count} selected`, companyPage: 'Open company report setup', selectedCompanyPage: 'Use selected filings', filingAction: (action, title) => `${action} filing: ${title}`, foundUs: (companies, filings) => `Found ${companies} ${companies === 1 ? 'company' : 'companies'} and ${filings} ${filings === 1 ? 'filing' : 'filings'}.`, foundGerman: count => `Found ${count} ${count === 1 ? 'publication' : 'publications'}.`, usCount: count => `${count} ${count === 1 ? 'filing' : 'filings'}`, deCount: count => `${count} ${count === 1 ? 'publication' : 'publications'}`, error: 'Could not search filings. Please try again.' },
-      de: { loading: 'Suche im ausgewählten Markt…', noCompanies: 'In diesem Markt wurde kein passendes Unternehmen gefunden.', noFilings: 'Keine Berichte für die ausgewählte Berichtsart und das Berichtsjahr gefunden.', noFilingsCompany: 'Für dieses Unternehmen wurden keine passenden Berichte gefunden.', noGermanFilings: 'Im deutschen Register wurden keine passenden Veröffentlichungen gefunden.', filed: 'Eingereicht', period: 'Berichtszeitraum', cik: 'CIK', ticker: 'Ticker', recent: 'Aktuelle Berichte', showMore: 'Mehr anzeigen', showLess: 'Weniger anzeigen', select: 'Auswählen', selected: 'Ausgewählt', selectAll: 'Alle auswählen', deselectAll: 'Auswahl aufheben', selectedCount: count => `${count} ausgewählt`, companyPage: 'Unternehmensbericht einrichten', selectedCompanyPage: 'Ausgewählte Berichte übernehmen', filingAction: (action, title) => `${action === 'Auswählen' ? 'Bericht auswählen' : 'Auswahl aufheben für Bericht'}: ${title}`, foundUs: (companies, filings) => `${companies} Unternehmen und ${filings} ${filings === 1 ? 'Bericht' : 'Berichte'} gefunden.`, foundGerman: count => `${count} ${count === 1 ? 'Veröffentlichung' : 'Veröffentlichungen'} gefunden.`, usCount: count => `${count} ${count === 1 ? 'Bericht' : 'Berichte'}`, deCount: count => `${count} ${count === 1 ? 'Veröffentlichung' : 'Veröffentlichungen'}`, error: 'Berichte konnten nicht gesucht werden. Bitte erneut versuchen.' }
+      en: { loading: 'Searching selected market…', noCompanies: 'No matching company found in this market.', noFilings: 'No filings match the selected type and reporting year.', noFilingsCompany: 'No matching filings for this company.', noGermanFilings: 'No matching publications were found in the German register.', filed: 'Filed', period: 'Reporting period', cik: 'CIK', ticker: 'Ticker', recent: 'Recent Filings', showMore: 'Previous analyses', showLess: 'Hide analyses', noAnalyses: 'No saved analyses yet.', currentAnalysisFiling: 'Filing used for the latest analysis', foundUs: (companies, filings) => `Found ${companies} ${companies === 1 ? 'company' : 'companies'} and ${filings} ${filings === 1 ? 'filing' : 'filings'}.`, foundGerman: count => `Found ${count} ${count === 1 ? 'publication' : 'publications'}.`, usCount: count => `${count} ${count === 1 ? 'filing' : 'filings'}`, deCount: count => `${count} ${count === 1 ? 'publication' : 'publications'}`, error: 'Could not search filings. Please try again.' },
+      de: { loading: 'Suche im ausgewählten Markt…', noCompanies: 'In diesem Markt wurde kein passendes Unternehmen gefunden.', noFilings: 'Keine Berichte für die ausgewählte Berichtsart und das Berichtsjahr gefunden.', noFilingsCompany: 'Für dieses Unternehmen wurden keine passenden Berichte gefunden.', noGermanFilings: 'Im deutschen Register wurden keine passenden Veröffentlichungen gefunden.', filed: 'Eingereicht', period: 'Berichtszeitraum', cik: 'CIK', ticker: 'Ticker', recent: 'Aktuelle Berichte', showMore: 'Frühere Analysen', showLess: 'Analysen ausblenden', noAnalyses: 'Noch keine gespeicherten Analysen.', currentAnalysisFiling: 'Bericht der letzten Analyse', foundUs: (companies, filings) => `${companies} Unternehmen und ${filings} ${filings === 1 ? 'Bericht' : 'Berichte'} gefunden.`, foundGerman: count => `${count} ${count === 1 ? 'Veröffentlichung' : 'Veröffentlichungen'} gefunden.`, usCount: count => `${count} ${count === 1 ? 'Bericht' : 'Berichte'}`, deCount: count => `${count} ${count === 1 ? 'Veröffentlichung' : 'Veröffentlichungen'}`, error: 'Berichte konnten nicht gesucht werden. Bitte erneut versuchen.' }
     };
     const resultsHeading = document.getElementById('results-heading');
     const feedHeading = document.getElementById('feed-heading');
@@ -295,7 +283,6 @@
     });
     for (const radio of document.querySelectorAll('input[name="market"]')) radio.addEventListener('change', () => {
       refreshMarketPresentation();
-      selectedFilingKeys.clear();
       lastSearchResult = null;
       pendingSearchMessage = '';
       hideCompanyResults();
@@ -307,76 +294,18 @@
       parent.append(node);
       return node;
     }
-    function currentFilingKeys() {
-      if (!lastSearchResult) return [];
-      if (lastSearchResult.market === 'DE') return lastSearchResult.filings.map(filingKey);
-      return lastSearchResult.companies.flatMap(company => company.filings.map(filingKey));
-    }
-    function syncSelectionControls() {
-      const copy = searchCopy[language];
-      const keys = currentFilingKeys();
-      selectionToolbar.hidden = keys.length === 0;
-      selectionCount.textContent = copy.selectedCount(selectedFilingKeys.size);
-      for (const button of companyResultsContent.querySelectorAll('.filing-selection-button')) {
-        const selected = selectedFilingKeys.has(button.dataset.filingKey);
-        const action = selected ? copy.selected : copy.select;
-        button.textContent = action;
-        button.setAttribute('aria-label', copy.filingAction(action, button.dataset.filingTitle));
-        button.setAttribute('aria-pressed', String(selected));
-      }
-      for (const link of companyResultsContent.querySelectorAll('.company-page-link')) {
-        const keys = JSON.parse(link.dataset.filingKeys);
-        const ids = [...companyResultsContent.querySelectorAll('.filing-selection-button')]
-          .filter(button => keys.includes(button.dataset.filingKey) && selectedFilingKeys.has(button.dataset.filingKey))
-          .map(button => button.dataset.filingId).filter(Boolean);
-        const target = new URL(`/companies/${link.dataset.companyId}`, location.origin);
-        target.searchParams.set('lang', language);
-        if (ids.length) target.searchParams.set('state', JSON.stringify({ primaryId: ids[0], priorId: '', additionalIds: ids.slice(1) }));
-        link.href = target.pathname + target.search;
-        link.textContent = ids.length ? copy.selectedCompanyPage : copy.companyPage;
-        link.setAttribute('aria-label', `${link.textContent}: ${link.dataset.companyName}`);
-      }
-      for (const button of companyResultsContent.querySelectorAll('.company-select-all')) {
-        const groupKeys = JSON.parse(button.dataset.filingKeys);
-        const allSelected = groupKeys.length > 0 && groupKeys.every(key => selectedFilingKeys.has(key));
-        button.textContent = allSelected ? copy.deselectAll : copy.selectAll;
-        button.setAttribute('aria-pressed', String(allSelected));
-      }
-    }
-    function filingKey(filing) {
-      return filing.filingId || filing.url;
-    }
-    function addFilingSelection(row, filing, title) {
-      const key = filingKey(filing);
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'filing-selection-button';
-      button.dataset.filingKey = key;
-      button.dataset.filingTitle = title;
-      button.dataset.filingId = filing.filingId || '';
-      button.setAttribute('aria-pressed', 'false');
-      button.textContent = searchCopy[language].select;
-      button.setAttribute('aria-label', searchCopy[language].filingAction(searchCopy[language].select, title));
-      button.addEventListener('click', () => {
-        if (selectedFilingKeys.has(key)) selectedFilingKeys.delete(key);
-        else selectedFilingKeys.add(key);
-        syncSelectionControls();
-      });
-      row.append(button);
-    }
-    function createCompanyDisclosure(name, countLabel, filings, companyKey, savedId, expanded) {
+    function createCompanyDisclosure(name, countLabel, filings, companyKey, savedId, expanded, analyses = [], currentAnalysisFiling = null) {
       const copy = searchCopy[language];
       const count = filings.length;
       const details = document.createElement('section');
       details.className = 'search-result-company';
       details.dataset.companyKey = companyKey;
-      const keys = filings.map(filingKey);
       const header = document.createElement('div');
       header.className = 'company-result-header';
       const heading = document.createElement('div');
       heading.className = 'company-result-heading';
       const companyHeading = addSearchText(heading, 'h3', 'company-name', '');
-      if (savedId) addSearchText(companyHeading, 'a', '', name).href = `/companies/${savedId}?lang=${language}`;
+      if (savedId) addSearchText(companyHeading, 'a', '', name).href = `/companies/${savedId}?new=1&lang=${language}`;
       else companyHeading.textContent = name;
       addSearchText(heading, 'span', 'company-count', countLabel(count));
       const toggle = document.createElement('button');
@@ -384,45 +313,39 @@
       toggle.className = 'company-toggle';
       toggle.textContent = expanded ? copy.showLess : copy.showMore;
       toggle.setAttribute('aria-expanded', String(expanded));
-      toggle.hidden = count === 0;
-      const selectAll = document.createElement('button');
-      selectAll.type = 'button';
-      selectAll.className = 'company-select-all';
-      selectAll.textContent = copy.selectAll;
-      selectAll.dataset.filingKeys = JSON.stringify(keys);
-      selectAll.setAttribute('aria-pressed', 'false');
-      selectAll.hidden = keys.length === 0;
-      selectAll.addEventListener('click', () => {
-        const allSelected = keys.length > 0 && keys.every(key => selectedFilingKeys.has(key));
-        if (allSelected) keys.forEach(key => selectedFilingKeys.delete(key));
-        else keys.forEach(key => selectedFilingKeys.add(key));
-        syncSelectionControls();
-      });
+      toggle.hidden = analyses.length === 0;
       const content = document.createElement('div');
       content.className = 'company-details';
       content.id = `company-filings-${companyResultsContent.childElementCount}`;
       content.hidden = !expanded;
       toggle.setAttribute('aria-controls', content.id);
-      const selectionActions = document.createElement('div');
-      selectionActions.className = 'company-selection-actions';
-      if (savedId) {
-        const companyPageLink = document.createElement('a');
-        companyPageLink.className = 'company-page-link';
-        companyPageLink.dataset.companyId = savedId;
-        companyPageLink.dataset.companyName = name;
-        companyPageLink.dataset.filingKeys = JSON.stringify(keys);
-        companyPageLink.href = `/companies/${savedId}?lang=${language}`;
-        companyPageLink.textContent = copy.companyPage;
-        selectionActions.append(companyPageLink);
+      if (currentAnalysisFiling) {
+        addSearchText(content, 'p', 'result-company-meta', `${copy.currentAnalysisFiling}: ${currentAnalysisFiling.formType} · ${currentAnalysisFiling.title} · ${currentAnalysisFiling.date || currentAnalysisFiling.filedAt || '—'}`);
       }
-      selectionActions.append(selectAll);
-      content.append(selectionActions);
+      const analysisList = document.createElement('ul');
+      analysisList.className = 'saved-analysis-list';
+      if (!analyses.length) {
+        addSearchText(content, 'p', 'result-company-meta', copy.noAnalyses);
+      } else {
+        for (const analysis of analyses) {
+          const item = document.createElement('li');
+          const link = document.createElement('a');
+          link.href = `/companies/${savedId}?report=${encodeURIComponent(analysis.id)}&lang=${language}`;
+          link.textContent = analysis.createdAt || (language === 'de' ? 'Gespeicherte Analyse' : 'Saved analysis');
+          item.append(link);
+          const meta = document.createElement('span');
+          meta.className = 'saved-analysis-meta';
+          meta.textContent = analysis.status;
+          item.append(meta);
+          analysisList.append(item);
+        }
+        content.append(analysisList);
+      }
       toggle.addEventListener('click', () => {
         const expanded = content.hidden;
         content.hidden = !expanded;
         toggle.textContent = expanded ? copy.showLess : copy.showMore;
         toggle.setAttribute('aria-expanded', String(expanded));
-        syncSelectionControls();
       });
       const actions = document.createElement('div');
       actions.className = 'company-result-actions';
@@ -436,53 +359,22 @@
       companyResultsContent.replaceChildren();
       if (!companies.length) {
         companySearchStatus.textContent = copy.noCompanies;
-        syncSelectionControls();
         return;
       }
       const filingCount = companies.reduce((count, company) => count + company.filings.length, 0);
       companySearchStatus.textContent = filingCount ? copy.foundUs(companies.length, filingCount) : copy.noFilings;
       for (const company of companies) {
-        const { details, content } = createCompanyDisclosure(company.name, copy.usCount, company.filings, company.companyId || `US:${company.cik}`, company.companyId, companies.length === 1 && company.filings.length > 0);
+        const { details, content } = createCompanyDisclosure(company.name, copy.usCount, company.filings, company.companyId || `US:${company.cik}`, company.companyId, false, company.analyses || [], company.currentAnalysisFiling || null);
         const metadata = [company.ticker && `${copy.ticker}: ${company.ticker}`, `${copy.cik}: ${company.cik}`].filter(Boolean).join(' · ');
         addSearchText(content, 'p', 'result-company-meta', metadata);
-        if (!company.filings.length) addSearchText(content, 'p', 'result-company-meta', copy.noFilingsCompany);
-        else {
-          const list = document.createElement('ul');
-          list.className = 'result-filings';
-          list.setAttribute('role', 'list');
-          for (const filing of company.filings) {
-            const row = document.createElement('li');
-            const link = document.createElement('a');
-            const destination = new URL(filing.url);
-            link.href = destination.origin === 'https://www.sec.gov' ? destination.href : filing.indexUrl;
-            link.target = '_blank';
-            link.rel = 'noopener noreferrer';
-            const label = filing.form === '10-K' ? (language === 'de' ? 'Jahresbericht (Form 10-K)' : 'Annual report (Form 10-K)')
-              : filing.form === '20-F' ? (language === 'de' ? 'Jahresbericht eines ausländischen Emittenten (Form 20-F)' : 'Foreign issuer annual report (Form 20-F)')
-                : filing.form === '10-Q' ? (language === 'de' ? 'Quartalsbericht (Form 10-Q)' : 'Quarterly report (Form 10-Q)')
-                  : `${filing.description || 'SEC filing'} (Form ${filing.form})`;
-            link.textContent = label;
-            addSearchText(link, 'span', 'visually-hidden', language === 'de' ? ' (neuer Tab)' : ' (opens in a new tab)');
-            row.append(link);
-            const date = document.createElement('span');
-            date.className = 'result-filing-meta';
-            date.textContent = [filing.reportDate && `${copy.period}: ${filing.reportDate}`, filing.filingDate && `${copy.filed}: ${filing.filingDate}`].filter(Boolean).join(' · ');
-            row.append(date);
-            addFilingSelection(row, filing, [company.name, label, filing.filingDate].filter(Boolean).join(' · '));
-            list.append(row);
-          }
-          content.append(list);
-        }
         companyResultsContent.append(details);
       }
-      syncSelectionControls();
     }
     function displayGermanResults(filings) {
       const copy = searchCopy[language];
       companyResultsContent.replaceChildren();
       if (!filings.length) {
         companySearchStatus.textContent = copy.noGermanFilings;
-        syncSelectionControls();
         return;
       }
       companySearchStatus.textContent = copy.foundGerman(filings.length);
@@ -496,47 +388,21 @@
         groups.get(key).push(filing);
       }
       for (const [key, companyFilings] of groups) {
-        const { company, companyId } = companyFilings[0];
-        const { details, content } = createCompanyDisclosure(company, copy.deCount, companyFilings, `DE:${key}`, companyId, groups.size === 1);
-        const list = document.createElement('ul');
-        list.className = 'result-filings';
-        list.setAttribute('role', 'list');
-        for (const filing of companyFilings) {
-          const row = document.createElement('li');
-          const destination = new URL(filing.url);
-          if (destination.origin !== 'https://www.unternehmensregister.de') continue;
-          const link = document.createElement('a');
-          link.href = destination.href;
-          link.target = '_blank';
-          link.rel = 'noopener noreferrer';
-          link.textContent = filing.title;
-          addSearchText(link, 'span', 'visually-hidden', language === 'de' ? ' (neuer Tab)' : ' (opens in a new tab)');
-          row.append(link);
-          const metadata = document.createElement('span');
-          metadata.className = 'result-filing-meta';
-          const date = filing.date ? new Intl.DateTimeFormat(language === 'de' ? 'de-DE' : 'en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${filing.date}T00:00:00Z`)) : '';
-          metadata.textContent = [filing.information, date].filter(Boolean).join(' · ');
-          row.append(metadata);
-          addFilingSelection(row, filing, filing.title);
-          list.append(row);
-        }
-        content.append(list);
+        const { company, companyId, analyses = [] } = companyFilings[0];
+        const { details } = createCompanyDisclosure(company, copy.deCount, companyFilings, `DE:${key}`, companyId, false, analyses);
         companyResultsContent.append(details);
       }
-      syncSelectionControls();
     }
     companySearchForm.addEventListener('submit', async event => {
       event.preventDefault();
       if (companySearchButton.disabled) return;
       const request = new AbortController();
       searchRequest = request;
-      selectedFilingKeys.clear();
       lastSearchResult = null;
       companySearchForm.setAttribute('aria-busy', 'true');
       companyResults.hidden = false;
       feed.hidden = true;
       companyResultsContent.replaceChildren();
-      syncSelectionControls();
       pendingSearchMessage = 'loading';
       companySearchStatus.textContent = searchCopy[language][pendingSearchMessage];
       resultsHeading.focus();
@@ -556,7 +422,6 @@
         lastSearchResult = null;
         pendingSearchMessage = 'error';
         companySearchStatus.textContent = searchCopy[language][pendingSearchMessage];
-        syncSelectionControls();
       } finally {
         if (searchRequest === request) {
           searchRequest = null;
