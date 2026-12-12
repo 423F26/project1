@@ -6,7 +6,7 @@
 
 ## Final release demo
 
-[Watch the unlisted final release demo](https://www.youtube.com/watch?v=byH6V2Bh5Zo).
+[Recorded Demo](https://www.youtube.com/watch?v=byH6V2Bh5Zo).
 
 [![Tests](https://github.com/423F26/project1/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/423F26/project1/actions/workflows/tests.yml)
 [![Latest release](https://img.shields.io/github/v/release/423F26/project1?display_name=tag&label=release)](https://github.com/423F26/project1/releases)
