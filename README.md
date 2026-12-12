@@ -4,6 +4,10 @@
 
 [Open the web app](https://esof423.csit.help) · [Read the documentation](https://423f26.github.io/project1/)
 
+## Final release demo
+
+[Watch the unlisted final release demo](https://www.youtube.com/watch?v=byH6V2Bh5Zo).
+
 [![Tests](https://github.com/423F26/project1/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/423F26/project1/actions/workflows/tests.yml)
 [![Latest release](https://img.shields.io/github/v/release/423F26/project1?display_name=tag&label=release)](https://github.com/423F26/project1/releases)
 [![Documentation](https://img.shields.io/badge/docs-GitHub%20Pages-222222?logo=githubpages&logoColor=white)](https://423f26.github.io/project1/)
