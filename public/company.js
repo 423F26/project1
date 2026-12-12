@@ -6,14 +6,46 @@ const resultLink = document.getElementById('new-report-link');
 const runButton = document.getElementById('run');
 const de = pageData.lang === 'de';
 
-function showLoading(message) {
-  if (status.classList.contains('is-loading') && status.textContent === message) return;
-  const bar = document.createElement('span');
-  bar.className = 'loading-bar';
-  bar.setAttribute('aria-hidden', 'true');
-  const label = document.createElement('span');
-  label.textContent = message;
-  status.replaceChildren(bar, label);
+const reportStageProgress = {
+  queued: 2,
+  starting: 5,
+  retrieving: 15,
+  fetching: 15,
+  extracting: 28,
+  translating: 42,
+  classifying: 52,
+  reviewing: 66,
+  summarizing: 78,
+  reconciling: 87,
+  comparing: 92,
+  'company-assessment': 97,
+  finished: 100,
+};
+let activeReportStage = 'starting';
+
+function showLoading(message, stage = activeReportStage) {
+  activeReportStage = stage || activeReportStage;
+  const progress = reportStageProgress[activeReportStage] ?? 5;
+  let bar = status.querySelector('.loading-bar');
+  let fill = bar?.querySelector('.loading-bar-fill');
+  let label = status.querySelector('.loading-label');
+  if (!bar) {
+    bar = document.createElement('span');
+    bar.className = 'loading-bar';
+    bar.setAttribute('role', 'progressbar');
+    bar.setAttribute('aria-label', de ? 'Berichtsfortschritt' : 'Report progress');
+    bar.setAttribute('aria-valuemin', '0');
+    bar.setAttribute('aria-valuemax', '100');
+    fill = document.createElement('span');
+    fill.className = 'loading-bar-fill';
+    bar.append(fill);
+    label = document.createElement('span');
+    label.className = 'loading-label';
+    status.replaceChildren(bar, label);
+  }
+  bar.setAttribute('aria-valuenow', String(progress));
+  fill.style.width = `${progress}%`;
+  label.textContent = `${message} ${progress}%`;
   status.classList.add('is-loading');
 }
 
@@ -176,7 +208,7 @@ async function startReport(button, uploadIds = null) {
         if (['queued', 'running'].includes(run.status)) {
           showLoading(run.stage && run.stage !== run.status
             ? (pageData.labels?.[run.stage] || (de ? 'Bericht wird erstellt …' : 'Building report…'))
-            : (de ? 'Bericht wird erstellt …' : 'Building report…'));
+            : (de ? 'Bericht wird erstellt …' : 'Building report…'), run.stage);
           window.setTimeout(poll, 15000);
           return;
         }

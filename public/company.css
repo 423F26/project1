@@ -350,28 +350,19 @@ label {
   color: var(--muted);
 }
 .loading-bar {
-  position: relative;
   width: 112px;
   height: 5px;
   flex: 0 0 112px;
   overflow: hidden;
   border-radius: 999px;
-  background: var(--separator);
+  background: #8fc7ff;
 }
-.loading-bar::after {
-  position: absolute;
-  inset: 0 auto 0 -40%;
-  width: 40%;
+.loading-bar-fill {
+  display: block;
+  height: 100%;
   border-radius: inherit;
   background: var(--accent);
-  content: '';
-  animation: report-progress 1.2s ease-in-out infinite;
-}
-@keyframes report-progress {
-  to { transform: translateX(350%); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .loading-bar::after { animation: none; inset-inline-start: 0; }
+  transition: width 300ms ease;
 }
 .document-layout {
   display: grid;
