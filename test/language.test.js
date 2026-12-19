@@ -130,7 +130,7 @@ test("announces search results and localizes search failures", async (t) => {
   );
 });
 
-test("selected and cached search results link to the bilingual company setup without starting sentiment", async (t) => {
+test("cached search results link to bilingual company setup and saved reports without starting analysis", async (t) => {
   const w = page(t);
   w.matchMedia = () => ({ matches: true });
   w.document.getElementById("company-results").scrollIntoView = () => {};
@@ -142,6 +142,7 @@ test("selected and cached search results link to the bilingual company setup wit
     reportDate: "2025-12-31",
     url: "https://www.sec.gov/Archives/edgar/data/1/000000000126000001/filing.htm",
   };
+  const analysis = { id: "12345678-1234-4234-8234-123456789abc", status: "complete", createdAt: "2026-12-06" };
   const calls = [];
   w.fetch = async (url) => {
     calls.push(url);
@@ -159,6 +160,7 @@ test("selected and cached search results link to the bilingual company setup wit
             filingId: "c".repeat(64),
             information: "Jahresabschluss zum 31.12.2025",
             url: "https://www.unternehmensregister.de/de/publication?payload=2025",
+            analyses: [analysis],
           }],
         }),
       };
@@ -169,7 +171,7 @@ test("selected and cached search results link to the bilingual company setup wit
         market: "US",
         cachedOnly: true,
         companies: [
-          { name: "Example", cik: "0000000001", companyId: "us-0000000001", ticker: "EX", filings: [filing] },
+          { name: "Example", cik: "0000000001", companyId: "us-0000000001", ticker: "EX", filings: [filing], analyses: [analysis] },
           { name: "Example", cik: "0000000002", companyId: "us-0000000002", ticker: "CA", filings: [] },
         ],
       }),
@@ -180,46 +182,35 @@ test("selected and cached search results link to the bilingual company setup wit
   await new Promise((resolve) => w.setTimeout(resolve, 0));
 
   const group = w.document.querySelector('.search-result-company[data-company-key="us-0000000001"]');
+  assert.equal(group.querySelector(".company-name a").href, "https://localhost/companies/us-0000000001?new=1&lang=en");
   group.querySelector(".company-toggle").click();
-  group.querySelector(".filing-selection-button").click();
-  let handoff = group.querySelector(".company-page-link");
-  assert.equal(handoff.textContent, "Use selected filings");
-  let state = JSON.parse(new URL(handoff.href).searchParams.get("state"));
-  assert.deepEqual(state, { primaryId: filing.filingId, priorId: "", additionalIds: [] });
+  assert.equal(group.querySelector(".company-details").hidden, false);
+  assert.equal(group.querySelector(".saved-analysis-list a").href, `https://localhost/companies/us-0000000001?report=${analysis.id}&lang=en`);
   const emptyGroup = w.document.querySelector('.search-result-company[data-company-key="us-0000000002"]');
-  assert.equal(emptyGroup.querySelector(".company-page-link").href, "https://localhost/companies/us-0000000002?lang=en");
+  assert.equal(emptyGroup.querySelector(".company-name a").href, "https://localhost/companies/us-0000000002?new=1&lang=en");
+  assert.equal(emptyGroup.querySelector(".company-toggle").hidden, true);
 
   const language = w.document.getElementById("language-select");
   language.value = "de";
   language.dispatchEvent(new w.Event("change"));
   const germanGroup = w.document.querySelector('.search-result-company[data-company-key="us-0000000001"]');
-  handoff = germanGroup.querySelector(".company-page-link");
-  assert.equal(handoff.textContent, "Ausgewählte Berichte übernehmen");
-  state = JSON.parse(new URL(handoff.href).searchParams.get("state"));
-  assert.deepEqual(state, { primaryId: filing.filingId, priorId: "", additionalIds: [] });
-  assert.equal(new URL(handoff.href).searchParams.get("lang"), "de");
-  assert.equal(germanGroup.querySelector(".filing-selection-button").getAttribute("aria-pressed"), "true");
+  assert.equal(germanGroup.querySelector(".saved-analysis-list a").href, `https://localhost/companies/us-0000000001?report=${analysis.id}&lang=de`);
+  assert.equal(germanGroup.querySelector(".company-toggle").getAttribute("aria-expanded"), "true");
   assert.equal(calls.length, 1);
   assert.match(calls[0], /^\/api\/company-filings\?/);
   w.document.querySelector('input[name="market"][value="DE"]').click();
   form.dispatchEvent(new w.Event("submit", { bubbles: true, cancelable: true }));
   await new Promise((resolve) => w.setTimeout(resolve, 0));
-  assert.equal(w.document.getElementById("selection-count").textContent, "0 ausgewählt");
   const deMarketGroup = w.document.querySelector(`.search-result-company[data-company-key="DE:de-${"b".repeat(64)}"]`);
+  const germanCompanyUrl = `https://localhost/companies/de-${"b".repeat(64)}`;
+  assert.equal(deMarketGroup.querySelector(".company-name a").href, `${germanCompanyUrl}?new=1&lang=de`);
   deMarketGroup.querySelector(".company-toggle").click();
-  deMarketGroup.querySelector(".filing-selection-button").click();
-  handoff = deMarketGroup.querySelector(".company-page-link");
-  assert.equal(handoff.textContent, "Ausgewählte Berichte übernehmen");
-  assert.deepEqual(JSON.parse(new URL(handoff.href).searchParams.get("state")), {
-    primaryId: "c".repeat(64),
-    priorId: "",
-    additionalIds: [],
-  });
+  assert.equal(deMarketGroup.querySelector(".saved-analysis-list a").href, `${germanCompanyUrl}?report=${analysis.id}&lang=de`);
   language.value = "en";
   language.dispatchEvent(new w.Event("change"));
   const englishGroup = w.document.querySelector(`.search-result-company[data-company-key="DE:de-${"b".repeat(64)}"]`);
-  assert.equal(englishGroup.querySelector(".company-page-link").textContent, "Use selected filings");
-  assert.equal(new URL(englishGroup.querySelector(".company-page-link").href).searchParams.get("lang"), "en");
+  assert.equal(englishGroup.querySelector(".saved-analysis-list a").href, `${germanCompanyUrl}?report=${analysis.id}&lang=en`);
+  assert.equal(englishGroup.querySelector(".company-details").hidden, false);
   assert.equal(calls.length, 2);
   assert.doesNotMatch(readFileSync(require.resolve("../public/index.html"), "utf8"), /\/api\/analysis-jobs|Analyze selected/);
 });
